@@ -1,0 +1,200 @@
+"""Servidor MCP local (stdio): consultas só de leitura ao banco do meu-cofre, pra IA responder com as funções do app.
+
+O banco é aberto com `mode=ro` e sem migrar: se não existe ou é de outra versão, falha pedindo pra abrir o app.
+Dinheiro sai como {"centavos": int, "brl": "R$ 1.234,56"}; negativo = saída. Datas em ISO.
+"""
+
+import sqlite3
+from contextlib import contextmanager
+from datetime import date
+
+from mcp.server.mcpserver import MCPServer
+
+from meu_cofre import cadastros, config, faturas as mod_faturas, investimentos, lancamentos as lanc, migracoes, relatorios, renda_variavel
+
+mcp = MCPServer("meu-cofre")
+
+
+@contextmanager
+def _banco():
+    """Conexão somente leitura. Nunca cria nem migra o banco."""
+    caminho = config.caminho_banco()
+    if not caminho.is_file():
+        raise RuntimeError(f"Banco não encontrado em {caminho}. Abra o app do meu-cofre primeiro (ou ajuste MEU_COFRE_DB).")
+    conn = sqlite3.connect(f"file:{caminho}?mode=ro", uri=True)
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        if (v := migracoes.versao(conn)) != migracoes.ULTIMA_VERSAO:
+            raise RuntimeError(
+                f"O banco é da versão {v} e este servidor espera a {migracoes.ULTIMA_VERSAO}: "
+                "abra o app desta versão primeiro para migrar."
+            )
+        yield conn
+    finally:
+        conn.close()
+
+
+def _din(centavos: int | None) -> dict | None:
+    return None if centavos is None else {"centavos": centavos, "brl": lanc.formatar_brl(centavos)}
+
+
+def _iso(d) -> str | None:
+    return d.date().isoformat() if hasattr(d, "date") else (d.isoformat() if d else None)
+
+
+def _mes(ano: int | None, mes: int | None, hoje: date) -> tuple[int, int]:
+    return ano or hoje.year, mes or hoje.month
+
+
+@mcp.tool()
+def contas() -> list[dict]:
+    """Contas ativas com tipo e saldo de hoje. Cartão de crédito mostra a dívida em aberto (positiva, parcelas futuras
+    incluídas); as demais mostram o saldo (negativo = no vermelho)."""
+    hoje = date.today()
+    with _banco() as conn:
+        df = cadastros.contas_df(conn)
+        return [
+            {
+                "id": int(r.id), "nome": r.nome, "tipo": r.tipo, "banco": r.banco,
+                **(
+                    {"divida": _din(cadastros.divida_do_cartao(conn, int(r.id)))}
+                    if r.tipo == "cartao"
+                    else {"saldo": _din(cadastros.saldo_da_conta(conn, int(r.id), hoje))}
+                ),
+            }
+            for r in df[df["ativa"]].itertuples()
+        ]
+
+
+@mcp.tool()
+def resumo_do_mes(ano: int | None = None, mes: int | None = None) -> dict:
+    """Panorama do mês (padrão: o mês de hoje). `em_conta`, `devo` (limite usado nos cartões) e `livre_ate_fim_do_mes`
+    são sempre os de hoje. `entradas`/`saidas` do mês excluem transferências (saídas em valor positivo); `sobra` =
+    entradas - saídas. `projecao_fim_do_mes` é o saldo de conta previsto com o que já está lançado."""
+    hoje = date.today()
+    ano, mes = _mes(ano, mes, hoje)
+    with _banco() as conn:
+        r = relatorios.resumo_mes(conn, ano, mes)
+        return {
+            "mes": f"{ano:04d}-{mes:02d}",
+            "em_conta": _din(relatorios.em_conta(conn, hoje)),
+            "devo": _din(relatorios.devo(conn)),
+            "livre_ate_fim_do_mes": _din(relatorios.livre_ate_fim_do_mes(conn, hoje)),
+            "entradas": _din(r.entradas),
+            "saidas": _din(r.saidas),
+            "sobra": _din(r.sobra),
+            "taxa_poupanca": r.taxa_poupanca,
+            "projecao_fim_do_mes": _din(relatorios.projecao_fim_do_mes(conn, hoje)),
+        }
+
+
+@mcp.tool()
+def lancamentos(inicio: str, fim: str, conta: str | None = None, texto: str | None = None, limite: int = 500) -> dict:
+    """Lançamentos entre `inicio` e `fim` (AAAA-MM-DD, inclusive), do mais recente ao mais antigo. `conta`: nome exato
+    da conta (opcional). `texto`: trecho da descrição, sem distinguir maiúsculas nem acentos (opcional). Valor
+    negativo = saída, positivo = entrada. Devolve `total` encontrado e até `limite` itens em `itens`."""
+    with _banco() as conn:
+        conta_id = None
+        if conta:
+            linha = conn.execute("SELECT id FROM contas WHERE lower(nome) = lower(?)", (conta,)).fetchone()
+            if linha is None:
+                raise ValueError(f"Conta '{conta}' não existe. Use a ferramenta `contas` pra ver os nomes.")
+            conta_id = linha["id"]
+        df = lanc.listar(conn, date.fromisoformat(inicio), date.fromisoformat(fim), conta_id)
+    if texto:
+        alvo = lanc.normalizar(texto)
+        df = df[df["descricao"].map(lambda d: alvo in lanc.normalizar(d))]
+    itens = [
+        {
+            "id": int(r.id), "data": _iso(r.data), "conta": r.conta, "descricao": r.descricao,
+            "categoria": r.categoria, "valor": _din(int(r.valor_centavos)), "status": r.status,
+            "conferido": bool(r.conferido), "origem": r.origem,
+        }
+        for r in df.head(limite).itertuples()
+    ]
+    return {"total": len(df), "itens": itens}
+
+
+@mcp.tool()
+def gastos_por_categoria(ano: int, mes: int) -> list[dict]:
+    """Gastos do mês por categoria, sem transferências, maior primeiro. `valor` é positivo (quanto saiu)."""
+    with _banco() as conn:
+        df = relatorios.gastos_por_categoria(conn, ano, mes)
+    return [{"categoria": r.categoria, "natureza": r.natureza, "valor": _din(int(r.centavos))} for r in df.itertuples()]
+
+
+@mcp.tool()
+def faturas() -> list[dict]:
+    """Faturas de todos os cartões ativos (da mais antiga à mais nova, as futuras incluídas). `situacao`: aberta,
+    fechada, parcial, paga ou futura. `total` positivo = a pagar; `restante` = o que falta pagar."""
+    hoje = date.today()
+    with _banco() as conn:
+        saida = []
+        for c in conn.execute("SELECT id, nome FROM contas WHERE tipo = 'cartao' AND ativa = 1 ORDER BY id"):
+            for f in mod_faturas.faturas_do_cartao(conn, c["id"], hoje):
+                saida.append({
+                    "cartao": c["nome"], "referencia": f.referencia, "situacao": f.situacao, "paga": f.paga,
+                    "inicio": _iso(f.inicio), "fechamento": _iso(f.fechamento), "vencimento": _iso(f.vencimento),
+                    "total": _din(f.total_centavos), "pago": _din(f.pago_centavos), "restante": _din(f.restante_centavos),
+                    "data_pagamento": _iso(f.data_pagamento),
+                })
+        return saida
+
+
+@mcp.tool()
+def carteira() -> dict:
+    """Investimentos de hoje: `patrimonio` (total guardado), `renda_fixa` (renda fixa, Tesouro e caixinhas das metas, com
+    aplicado, valor atual e rendimento) e `renda_variavel` (ações e FIIs, com quantidade, custo, cotação, valor atual
+    e resultado; `valor_atual` e `resultado` vêm vazios sem cotação)."""
+    hoje = date.today()
+    with _banco() as ro:
+        # os cálculos de investimentos podem criar o ativo das caixinhas: roda numa cópia em memória, o arquivo não é tocado
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        ro.backup(conn)
+    try:
+        return {
+            "patrimonio": {k: _din(v) for k, v in investimentos.patrimonio(conn, hoje).items()},
+            "renda_fixa": [
+                {
+                    "nome": p.ativo.nome, "tipo": p.ativo.tipo, "instituicao": p.ativo.instituicao,
+                    "taxa": p.ativo.descricao_taxa, "vencimento": _iso(p.ativo.vencimento),
+                    "aplicado": _din(p.aplicado), "valor_atual": _din(p.valor_atual), "estimado": p.estimado,
+                    "rendimento": _din(p.rendimento), "rendimento_pct": p.rendimento_pct,
+                }
+                for p in investimentos.listar(conn, hoje)
+            ],
+            "renda_variavel": [
+                {
+                    "ticker": p["ativo"].ticker, "nome": p["ativo"].nome, "tipo": p["ativo"].tipo,
+                    "quantidade": p["quantidade"], "custo": _din(p["custo"]), "cotacao": _din(p["cotacao"]),
+                    "cotacao_data": _iso(p["cotacao_data"]), "valor_atual": _din(p["valor_atual"]),
+                    "resultado": _din(p["resultado"]), "resultado_pct": p["resultado_pct"],
+                    "proventos_12m": _din(p["proventos_12m"]),
+                }
+                for p in renda_variavel.listar(conn, hoje)
+            ],
+        }
+    finally:
+        conn.close()
+
+
+@mcp.tool()
+def a_categorizar() -> list[dict]:
+    """Lançamentos sem categoria (fila do "A categorizar"), mais recentes primeiro. Transferências e investimentos
+    ficam de fora. Valor negativo = saída."""
+    with _banco() as conn:
+        df = lanc.pendentes(conn)
+    return [
+        {"id": int(r.id), "data": _iso(r.data), "conta": r.conta, "descricao": r.descricao, "tipo": r.tipo, "valor": _din(int(r.valor_centavos))}
+        for r in df.itertuples()
+    ]
+
+
+def main() -> None:
+    mcp.run()
+
+
+if __name__ == "__main__":
+    main()

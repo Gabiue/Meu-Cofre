@@ -62,6 +62,25 @@ def _mes(ano: int | None, mes: int | None, hoje: date) -> tuple[int, int]:
     return ano or hoje.year, mes or hoje.month
 
 
+def _por_nome(linhas, nome: str) -> int | None:
+    """Id da linha cujo nome bate, sem distinguir maiúsculas nem acentos ("salario" acha "Salário")."""
+    alvo = lanc.normalizar(nome)
+    return next((r["id"] for r in linhas if lanc.normalizar(r["nome"]) == alvo), None)
+
+
+def _id_da_conta(conn: sqlite3.Connection, nome: str) -> int:
+    if (id_ := _por_nome(conn.execute("SELECT id, nome FROM contas"), nome)) is None:
+        raise ValueError(f"Conta '{nome}' não existe. Use a ferramenta `contas` pra ver os nomes.")
+    return id_
+
+
+def _id_da_categoria(conn: sqlite3.Connection, nome: str) -> int:
+    if (id_ := _por_nome(conn.execute("SELECT id, nome FROM categorias WHERE ativa = 1"), nome)) is None:
+        nomes = ", ".join(c["nome"] for c in lanc.listar_categorias(conn))
+        raise ValueError(f"Categoria '{nome}' não existe. Categorias ativas: {nomes}.")
+    return id_
+
+
 @mcp.tool()
 def contas() -> list[dict]:
     """Contas ativas com tipo e saldo de hoje. Cartão de crédito mostra a dívida em aberto (positiva, parcelas futuras
@@ -110,12 +129,7 @@ def lancamentos(inicio: str, fim: str, conta: str | None = None, texto: str | No
     da conta (opcional). `texto`: trecho da descrição, sem distinguir maiúsculas nem acentos (opcional). Valor
     negativo = saída, positivo = entrada. Devolve `total` encontrado e até `limite` itens em `itens`."""
     with _banco() as conn:
-        conta_id = None
-        if conta:
-            linha = conn.execute("SELECT id FROM contas WHERE lower(nome) = lower(?)", (conta,)).fetchone()
-            if linha is None:
-                raise ValueError(f"Conta '{conta}' não existe. Use a ferramenta `contas` pra ver os nomes.")
-            conta_id = linha["id"]
+        conta_id = _id_da_conta(conn, conta) if conta else None
         df = lanc.listar(conn, date.fromisoformat(inicio), date.fromisoformat(fim), conta_id)
     if texto:
         alvo = lanc.normalizar(texto)
@@ -270,10 +284,7 @@ def importar_extrato(
     def aplicar(conn: sqlite3.Connection) -> dict:
         extrato = (importar_pdf_caixa if nome.lower().endswith(".pdf") else importar_ofx).ler(arquivo)
         if conta:
-            linha = conn.execute("SELECT id FROM contas WHERE lower(nome) = lower(?)", (conta,)).fetchone()
-            if linha is None:
-                raise ValueError(f"Conta '{conta}' não existe. Use a ferramenta `contas` pra ver os nomes.")
-            conta_id = linha["id"]
+            conta_id = _id_da_conta(conn, conta)
         elif (conta_id := importar_ofx.conta_sugerida(conn, extrato)) is None:
             raise ValueError("Não achei a conta pelo banco do extrato: informe `conta` (veja os nomes na ferramenta `contas`).")
         previa = importar_ofx.prever(conn, extrato, conta_id, arquivo=nome)
@@ -286,6 +297,91 @@ def importar_extrato(
 
     with _banco_rw() as conn:
         return gravacao_ia.gravar(conn, "importar_extrato", resumo, aplicar, confirmar)
+
+
+def _linhas(conn: sqlite3.Connection, ids: list[int]) -> list[dict]:
+    """Os lançamentos `ids` descritos pro modelo (valor negativo = saída)."""
+    marcas = ",".join("?" * len(ids))
+    return [
+        {
+            "id": r["id"], "data": r["data"], "conta": r["conta"], "descricao": r["descricao"],
+            "categoria": r["categoria"] or "A categorizar", "valor": _din(r["valor_centavos"]),
+            **({"parcela": f"{r['parcela_atual']}/{r['parcela_total']}"} if r["parcela_total"] else {}),
+        }
+        for r in conn.execute(
+            f"""SELECT l.id, l.data, c.nome AS conta, l.descricao, cat.nome AS categoria, l.valor_centavos,
+                       l.parcela_atual, l.parcela_total
+                FROM lancamentos l JOIN contas c ON c.id = l.conta_id LEFT JOIN categorias cat ON cat.id = l.categoria_id
+                WHERE l.id IN ({marcas}) ORDER BY l.id""",
+            ids,
+        )
+    ]
+
+
+@mcp.tool()
+def registrar_lancamento(
+    valor: str, descricao: str, metodo: str, conta: str | None = None, categoria: str | None = None,
+    entrada: bool = False, data: str | None = None, parcelas: int = 1, confirmar: bool = False,
+) -> dict:
+    """Registra uma despesa (ou receita, com `entrada=True`). `valor`: positivo, em reais ("12,50", "1.234,56", "35").
+    `metodo`: pix, debito, cartao, dinheiro ou boleto. `conta`: nome da conta; obrigatória em pix, débito e boleto; no
+    cartão escolhe qual cartão (padrão: o primeiro ativo); em dinheiro a carteira é automática. `categoria`: nome
+    (se omitida, vem das regras e do histórico; sem pista fica em "A categorizar"). `data`: AAAA-MM-DD (padrão: hoje).
+    `parcelas`: só vale no cartão. Funciona em dois passos: chame SEM `confirmar` pra ver a prévia (nada é gravado),
+    mostre ao usuário e só depois que ele concordar chame de novo com os MESMOS argumentos mais `confirmar=True`.
+    No resultado, valor negativo = saída. Pagar fatura de cartão NÃO é feito por aqui. Desfaz com
+    `desfazer_ultima_operacao_da_ia`."""
+    def aplicar(conn: sqlite3.Connection) -> list[dict]:
+        if metodo in lanc.CONTA_POR_METODO:
+            conta_id = _id_da_conta(conn, conta) if conta else 0  # o método escolhe (cartão: o 1º ativo, se 0)
+            if conta and metodo == "cartao" and conn.execute("SELECT tipo FROM contas WHERE id = ?", (conta_id,)).fetchone()["tipo"] != "cartao":
+                raise ValueError(f"'{conta}' não é um cartão. Use a ferramenta `contas` pra ver os cartões.")
+        elif conta:
+            conta_id = _id_da_conta(conn, conta)
+        else:
+            raise ValueError(f"Informe `conta` para o método '{metodo}' (veja os nomes na ferramenta `contas`).")
+        categoria_id = (
+            _id_da_categoria(conn, categoria) if categoria
+            else lanc.sugerir_categoria(conn, descricao, "receita" if entrada else "despesa")
+        )
+        ids = lanc.registrar(
+            conn, entrada=entrada, valor_centavos=lanc.para_centavos(valor), descricao=descricao, categoria_id=categoria_id,
+            metodo=metodo, conta_id=conta_id, data=date.fromisoformat(data) if data else date.today(), parcelas=parcelas,
+        )
+        return _linhas(conn, ids)
+
+    def resumo(linhas: list[dict]) -> str:
+        total = sum(l["valor"]["centavos"] for l in linhas)
+        txt = f"{linhas[0]['descricao']} {lanc.formatar_brl(abs(total))} em {linhas[0]['conta']}"
+        return txt + (f" em {len(linhas)}x" if len(linhas) > 1 else "")
+
+    with _banco_rw() as conn:
+        return gravacao_ia.gravar(conn, "registrar_lancamento", resumo, aplicar, confirmar)
+
+
+@mcp.tool()
+def registrar_transferencia(
+    valor: str, origem: str, destino: str, data: str | None = None, descricao: str = "", confirmar: bool = False,
+) -> dict:
+    """Transfere dinheiro entre duas contas próprias, só contas correntes e a carteira (saque, depósito, entre bancos).
+    Não é gasto nem receita. `valor`: positivo, em reais. `origem`/`destino`: nomes das contas. `data`: AAAA-MM-DD
+    (padrão: hoje). Pagar fatura de cartão e investir NÃO são feitos por aqui. Funciona em dois passos: chame SEM
+    `confirmar` pra ver a prévia (nada é gravado), mostre ao usuário e só depois que ele concordar chame de novo com os
+    MESMOS argumentos mais `confirmar=True`. No resultado, valor negativo = saiu da conta. Desfaz com
+    `desfazer_ultima_operacao_da_ia`."""
+    centavos = lanc.para_centavos(valor)
+
+    def aplicar(conn: sqlite3.Connection) -> list[dict]:
+        tid = lanc.transferir(
+            conn, origem_id=_id_da_conta(conn, origem), destino_id=_id_da_conta(conn, destino), valor_centavos=centavos,
+            data=date.fromisoformat(data) if data else date.today(), descricao=descricao,
+        )
+        ids = [r["id"] for r in conn.execute("SELECT id FROM lancamentos WHERE transferencia_id = ?", (tid,))]
+        return _linhas(conn, ids)
+
+    resumo = f"transferência {lanc.formatar_brl(centavos)} de {origem} para {destino}"
+    with _banco_rw() as conn:
+        return gravacao_ia.gravar(conn, "registrar_transferencia", resumo, aplicar, confirmar)
 
 
 def main() -> None:

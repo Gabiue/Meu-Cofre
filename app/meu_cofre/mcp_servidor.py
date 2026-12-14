@@ -8,11 +8,13 @@ Dinheiro sai como {"centavos": int, "brl": "R$ 1.234,56"}; negativo = saída. Da
 import sqlite3
 from contextlib import contextmanager
 from datetime import date
+from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 
 from meu_cofre import (
-    cadastros, config, faturas as mod_faturas, gravacao_ia, investimentos, lancamentos as lanc, migracoes, relatorios, renda_variavel,
+    cadastros, config, faturas as mod_faturas, gravacao_ia, importar_ofx, importar_pdf_caixa, investimentos, lancamentos as lanc,
+    migracoes, relatorios, renda_variavel,
 )
 
 mcp = MCPServer("meu-cofre")
@@ -220,6 +222,70 @@ def desfazer_ultima_operacao_da_ia() -> dict:
     depois (nem pelo app); senão recusa e o usuário precisa corrigir pelo app. Peça a confirmação do usuário antes."""
     with _banco_rw() as conn:
         return gravacao_ia.desfazer(conn)
+
+
+def _descrever_previa(conn: sqlite3.Connection, previa: importar_ofx.Previa) -> dict:
+    """A prévia da importação em JSON: contagens e, sem as já importadas, cada transação com o que seria feito."""
+    categorias = {r["id"]: r["nome"] for r in conn.execute("SELECT id, nome FROM categorias")}
+    itens = []
+    for pos, i in enumerate(previa.itens):
+        if i.situacao == "ja":
+            continue
+        t = i.transacao
+        item = {
+            "posicao": pos, "situacao": i.situacao, "destino": i.destino, "data": _iso(t.data), "descricao": t.descricao,
+            "valor": _din(t.valor_centavos), "categoria": categorias.get(i.categoria_id, "A categorizar"),
+            "lancamento_id": i.lancamento_id,
+        }
+        if i.situacao == "duvida":
+            item["candidatos"] = [
+                {"id": m["id"], "data": _iso(m["data"]), "descricao": m["descricao"], "valor": _din(m["valor_centavos"])}
+                for m in i.candidatos
+            ]
+        itens.append(item)
+    return {
+        "novas": len(previa.novas), "conciliadas": len(previa.conciliadas), "ja_importadas": len(previa.ja_importadas),
+        "duvidas": len(previa.duvidas), "antes": len(previa.antes), "a_gravar": previa.a_gravar,
+        "diferenca_saldo": _din(importar_ofx.diferenca_saldo(conn, previa)), "confiavel": previa.confiavel, "itens": itens,
+    }
+
+
+@mcp.tool()
+def importar_extrato(
+    arquivo: str, conta: str | None = None, escolhas: dict[int, int | bool | None] | None = None,
+    ajustar_saldo: bool = True, confirmar: bool = False,
+) -> dict:
+    """Importa um extrato bancário (OFX do Inter/Caixa ou PDF do "Extrato por período" da Caixa) com as mesmas regras
+    do app. `arquivo`: caminho do arquivo. `conta`: nome da conta (se omitido, usa a conta corrente do banco do extrato).
+    Funciona em dois passos: chame SEM `confirmar` pra ver a prévia (nada é gravado) e mostre ao usuário as novas, as
+    dúvidas, as linhas "antes" e a `diferenca_saldo`; só depois que ele concordar, chame de novo com os MESMOS
+    argumentos mais `confirmar=True`. Cada item da prévia tem `posicao`: a chave de `escolhas`. Dúvida (um lançamento
+    manual que talvez seja a mesma transação): {posicao: id do lançamento manual a conciliar, ou null pra importar como
+    nova}. Linha "antes" (anterior ao início de uso da conta, ignorada por padrão): {posicao: true} pra importar.
+    `ajustar_saldo`: ajusta o saldo inicial da conta pra ela fechar com o saldo do extrato. Reimportar o mesmo arquivo
+    não duplica. Desfaz com `desfazer_ultima_operacao_da_ia`."""
+    escolhas = {int(k): v for k, v in (escolhas or {}).items()}  # as chaves JSON chegam como texto
+    nome = Path(arquivo).name
+
+    def aplicar(conn: sqlite3.Connection) -> dict:
+        extrato = (importar_pdf_caixa if nome.lower().endswith(".pdf") else importar_ofx).ler(arquivo)
+        if conta:
+            linha = conn.execute("SELECT id FROM contas WHERE lower(nome) = lower(?)", (conta,)).fetchone()
+            if linha is None:
+                raise ValueError(f"Conta '{conta}' não existe. Use a ferramenta `contas` pra ver os nomes.")
+            conta_id = linha["id"]
+        elif (conta_id := importar_ofx.conta_sugerida(conn, extrato)) is None:
+            raise ValueError("Não achei a conta pelo banco do extrato: informe `conta` (veja os nomes na ferramenta `contas`).")
+        previa = importar_ofx.prever(conn, extrato, conta_id, arquivo=nome)
+        descricao = _descrever_previa(conn, previa)
+        resultado = importar_ofx.confirmar(conn, previa, escolhas, ajustar_saldo)
+        return {"conta": cadastros.obter_conta(conn, conta_id)["nome"], "previa": descricao, "resultado": resultado}
+
+    def resumo(r: dict) -> str:
+        return f"extrato {nome} em {r['conta']}: {r['resultado']['novas']} novas, {r['resultado']['conciliadas']} conciliadas"
+
+    with _banco_rw() as conn:
+        return gravacao_ia.gravar(conn, "importar_extrato", resumo, aplicar, confirmar)
 
 
 def main() -> None:

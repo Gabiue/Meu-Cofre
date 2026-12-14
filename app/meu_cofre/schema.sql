@@ -194,7 +194,8 @@ CREATE TABLE IF NOT EXISTS lancamentos (
     conferido          INTEGER NOT NULL DEFAULT 0,    -- já bateu com uma linha de extrato/fatura?
     fitid              TEXT,                          -- id da transação no OFX, quando conciliado
     chave_dedup        TEXT,
-    criado_em          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    criado_em          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    operacao_ia_id     INTEGER REFERENCES operacoes_ia (id) -- gravado pela IA via MCP (#84)
 );
 
 CREATE INDEX IF NOT EXISTS ix_lancamentos_data ON lancamentos (data);
@@ -214,4 +215,15 @@ CREATE TABLE IF NOT EXISTS regras_categorizacao (
 CREATE TABLE IF NOT EXISTS preferencias (
     chave TEXT PRIMARY KEY,
     valor TEXT NOT NULL
+);
+
+-- Registro das gravações da IA via MCP: backup de antes, impressão do banco depois (pra só desfazer se nada mudou).
+CREATE TABLE IF NOT EXISTS operacoes_ia (
+    id         INTEGER PRIMARY KEY,
+    criada_em  TEXT NOT NULL,
+    ferramenta TEXT NOT NULL,
+    resumo     TEXT NOT NULL,
+    backup     TEXT,
+    impressao  TEXT NOT NULL,
+    desfeita   INTEGER NOT NULL DEFAULT 0
 );

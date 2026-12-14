@@ -1,6 +1,7 @@
 """Servidor MCP local (stdio): consultas só de leitura ao banco do meu-cofre, pra IA responder com as funções do app.
 
-O banco é aberto com `mode=ro` e sem migrar: se não existe ou é de outra versão, falha pedindo pra abrir o app.
+As consultas abrem o banco com `mode=ro`; as gravações (`_banco_rw`) só passam por `gravacao_ia`. Nenhuma migra: se o banco
+não existe ou é de outra versão, falha pedindo pra abrir o app.
 Dinheiro sai como {"centavos": int, "brl": "R$ 1.234,56"}; negativo = saída. Datas em ISO.
 """
 
@@ -10,18 +11,20 @@ from datetime import date
 
 from mcp.server.mcpserver import MCPServer
 
-from meu_cofre import cadastros, config, faturas as mod_faturas, investimentos, lancamentos as lanc, migracoes, relatorios, renda_variavel
+from meu_cofre import (
+    cadastros, config, faturas as mod_faturas, gravacao_ia, investimentos, lancamentos as lanc, migracoes, relatorios, renda_variavel,
+)
 
 mcp = MCPServer("meu-cofre")
 
 
 @contextmanager
-def _banco():
-    """Conexão somente leitura. Nunca cria nem migra o banco."""
+def _conexao(escrita: bool):
+    """Conexão sem criar nem migrar o banco: somente leitura, ou leitura e escrita (só pra `gravacao_ia`)."""
     caminho = config.caminho_banco()
     if not caminho.is_file():
         raise RuntimeError(f"Banco não encontrado em {caminho}. Abra o app do meu-cofre primeiro (ou ajuste MEU_COFRE_DB).")
-    conn = sqlite3.connect(f"file:{caminho}?mode=ro", uri=True)
+    conn = sqlite3.connect(caminho if escrita else f"file:{caminho}?mode=ro", uri=not escrita)
     try:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
@@ -33,6 +36,16 @@ def _banco():
         yield conn
     finally:
         conn.close()
+
+
+def _banco():
+    """Conexão somente leitura."""
+    return _conexao(False)
+
+
+def _banco_rw():
+    """Conexão de escrita. Use só através de `gravacao_ia.gravar` / `desfazer`."""
+    return _conexao(True)
 
 
 def _din(centavos: int | None) -> dict | None:
@@ -190,6 +203,23 @@ def a_categorizar() -> list[dict]:
         {"id": int(r.id), "data": _iso(r.data), "conta": r.conta, "descricao": r.descricao, "tipo": r.tipo, "valor": _din(int(r.valor_centavos))}
         for r in df.itertuples()
     ]
+
+
+@mcp.tool()
+def operacoes_da_ia() -> list[dict]:
+    """Últimas gravações feitas pela IA neste banco (mais recente primeiro), com data, ferramenta, resumo e se foi
+    desfeita. Toda ferramenta que grava funciona em dois passos: chame sem `confirmar` pra ver a prévia (nada é
+    gravado), mostre ao usuário e só chame de novo com `confirmar=True` depois que ele concordar."""
+    with _banco() as conn:
+        return gravacao_ia.operacoes(conn)
+
+
+@mcp.tool()
+def desfazer_ultima_operacao_da_ia() -> dict:
+    """Desfaz a última gravação da IA restaurando o backup feito antes dela. Só funciona se nada mudou no banco
+    depois (nem pelo app); senão recusa e o usuário precisa corrigir pelo app. Peça a confirmação do usuário antes."""
+    with _banco_rw() as conn:
+        return gravacao_ia.desfazer(conn)
 
 
 def main() -> None:

@@ -170,6 +170,14 @@ Se existir um executável `~/.config/meu-cofre/depois-do-relatorio`, o timer o c
 
 Configurar o msmtp (conta e senha de app do email) é com você; o meu-cofre não guarda credencial nem envia nada. Com esse passo, os números do relatório passam pelo provedor de email.
 
+## Usar com IA (MCP)
+
+Um servidor MCP local (stdio) deixa uma IA, como o Claude Code, consultar suas finanças pelas próprias funções do app: contas, resumo do mês, lançamentos, gastos por categoria, faturas, carteira e a fila "A categorizar". Também importa um extrato (OFX ou PDF da Caixa) com prévia, confirmação e desfazer. Também registra gastos, receitas e transferências, do mesmo jeito (prévia, backup e desfazer). Registre apontando pra pasta do projeto:
+
+    claude mcp add meu-cofre -- uv --directory /caminho/do/projeto run meu-cofre-mcp
+
+As consultas são **somente leitura** (banco aberto em modo `ro`); as gravações da IA passam por prévia, backup e desfazer. O banco nunca é criado nem migrado (se for de outra versão, abra o app primeiro). Usa o mesmo banco do app; pra apontar outro, passe `-e MEU_COFRE_DB=/caminho/outro.db` no `claude mcp add`. Nada sai do PC por este servidor, mas o que a IA consultar entra na conversa dela.
+
 ## Testes
 
     QT_QPA_PLATFORM=offscreen MEU_COFRE_SEM_REDE=1 uv run pytest -q

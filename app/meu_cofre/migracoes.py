@@ -211,6 +211,14 @@ SELECT id, ativo_id, tipo, data, quantidade, preco_centavos, valor_centavos, tax
         "ALTER TABLE metas ADD COLUMN descricao TEXT",
         "ALTER TABLE metas ADD COLUMN imagem TEXT",
     ],
+    # v12: registro das gravações feitas pela IA via MCP (#84). Coluna nova em vez de `origem = 'ia'`: refazer
+    # `lancamentos` apagaria os vínculos de `recorrentes_meses` e `operacoes_rv` (ON DELETE SET NULL).
+    12: [
+        """CREATE TABLE operacoes_ia (
+            id INTEGER PRIMARY KEY, criada_em TEXT NOT NULL, ferramenta TEXT NOT NULL, resumo TEXT NOT NULL,
+            backup TEXT, impressao TEXT NOT NULL, desfeita INTEGER NOT NULL DEFAULT 0)""",
+        "ALTER TABLE lancamentos ADD COLUMN operacao_ia_id INTEGER REFERENCES operacoes_ia (id)",
+    ],
 }
 ULTIMA_VERSAO = max(MIGRACOES)
 
@@ -229,8 +237,9 @@ def _arquivo_do_banco(conn: sqlite3.Connection) -> Path | None:
     return Path(arquivo) if arquivo else None
 
 
-def fazer_backup(conn: sqlite3.Connection, versao_antiga: int) -> Path | None:
+def fazer_backup(conn: sqlite3.Connection, versao_antiga: int, etiqueta: str | None = None) -> Path | None:
     """Copia o banco para `<pasta>/backups/<nome>-AAAAMMDD-HHMMSS-v<versão>.db` (API de backup do SQLite).
+    Com `etiqueta`, o final do nome é `-<etiqueta>.db` (ex.: `ia`) em vez de `-v<versão>.db`.
 
     Devolve o caminho criado, ou None se o banco é em memória.
     """
@@ -240,7 +249,11 @@ def fazer_backup(conn: sqlite3.Connection, versao_antiga: int) -> Path | None:
     pasta = origem.parent / "backups"
     pasta.mkdir(parents=True, exist_ok=True)
     carimbo = datetime.now().strftime("%Y%m%d-%H%M%S")
-    destino = pasta / f"{origem.stem}-{carimbo}-v{versao_antiga}.db"
+    destino = pasta / f"{origem.stem}-{carimbo}-{etiqueta or f'v{versao_antiga}'}.db"
+    n = 1
+    while destino.exists():  # dois backups no mesmo segundo (ex.: gravações seguidas da IA): não sobrescrever
+        n += 1
+        destino = pasta / f"{origem.stem}-{carimbo}-{etiqueta or f'v{versao_antiga}'}-{n}.db"
     copia = sqlite3.connect(destino)
     try:
         conn.backup(copia)

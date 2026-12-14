@@ -1,4 +1,4 @@
-"""Janela "Importar extrato" (Contas, #14): escolher o OFX e a conta, ver a prévia e confirmar.
+"""Janela "Importar extrato" (Contas, #14): escolher o OFX (ou o PDF da Caixa, #81) e a conta, ver a prévia e confirmar.
 
 A prévia mostra o que entra (novas, com a categoria sugerida editável), o que bateu com um lançamento feito à mão
 (conciliadas), o que já foi importado e as dúvidas (mais de um lançamento casa: o usuário escolhe, ou importa como
@@ -13,7 +13,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 
-from meu_cofre import cadastros, importar_ofx, lancamentos
+from meu_cofre import cadastros, importar_ofx, importar_pdf_caixa, lancamentos
 from meu_cofre.importar_ofx import ImportacaoErro, Item, Previa
 from meu_cofre.lancamentos import formatar_brl
 from meu_cofre.ui import tema
@@ -160,7 +160,8 @@ class DialogoImportarOfx(QDialog):
         coluna.addWidget(_rotulo("Importar extrato", "DialogoTitulo"))
         coluna.addWidget(
             _rotulo(
-                "Escolha o extrato da conta em formato OFX. O que você já lançou à mão é conferido, não duplicado, e "
+                "Escolha o extrato da conta em OFX (ou, da Caixa, o PDF do \"Extrato por período\" do app). O que você "
+                "já lançou à mão é conferido, não duplicado, e "
                 "importar o mesmo extrato de novo não repete nada.",
                 "DialogoDetalhe",
                 quebra=True,
@@ -229,17 +230,20 @@ class DialogoImportarOfx(QDialog):
     def escolher_arquivo(self) -> None:
         pasta = Path.home() / "Downloads"
         caminho, _filtro = QFileDialog.getOpenFileName(
-            self, "Extrato OFX", str(pasta if pasta.exists() else Path.home()), "Extratos OFX (*.ofx *.OFX)"
+            self, "Extrato", str(pasta if pasta.exists() else Path.home()),
+            "Extratos (*.ofx *.OFX *.pdf *.PDF);;OFX (*.ofx *.OFX);;PDF da Caixa (*.pdf *.PDF)",
         )
         if caminho:
             self.carregar(caminho)
 
     def carregar(self, caminho: Path | str) -> bool:
-        """Lê o OFX, escolhe a conta pelo banco e mostra a prévia. False (com o erro na janela) se o arquivo não serve."""
+        """Lê o OFX ou o PDF da Caixa, escolhe a conta pelo banco e mostra a prévia. False (com o erro na janela) se o
+        arquivo não serve."""
         self.arquivo_caminho = str(caminho)
         self.arquivo.setTexto(Path(caminho).name)
         try:
-            self.extrato = importar_ofx.ler(caminho)
+            pdf = Path(caminho).suffix.lower() == ".pdf"  # a Caixa não dá OFX: o "Extrato por período" do app em PDF
+            self.extrato = importar_pdf_caixa.ler(caminho) if pdf else importar_ofx.ler(caminho)
         except ImportacaoErro as erro:
             self.extrato = None
             self._mostrar_erro(str(erro))

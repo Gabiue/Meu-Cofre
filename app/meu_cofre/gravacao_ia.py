@@ -34,8 +34,9 @@ def _restaurar(conn: sqlite3.Connection, arquivo: str) -> None:
         origem.close()
 
 
-def gravar(conn: sqlite3.Connection, ferramenta: str, resumo: str, aplicar, confirmar: bool = False) -> dict:
-    """`aplicar(conn)` faz as escritas com as funções do app e devolve algo serializável.
+def gravar(conn: sqlite3.Connection, ferramenta: str, resumo, aplicar, confirmar: bool = False) -> dict:
+    """`aplicar(conn)` faz as escritas com as funções do app e devolve algo serializável. `resumo` (pro registro) é um
+    texto ou uma função que o monta a partir do que `aplicar` devolveu.
 
     Sem `confirmar`: só mostra o que aconteceria (nada é gravado). Com: backup, aplica, marca os lançamentos novos
     com `operacao_ia_id`, registra em `operacoes_ia`. Se `aplicar` falha, o banco volta ao estado do backup.
@@ -58,7 +59,7 @@ def gravar(conn: sqlite3.Connection, ferramenta: str, resumo: str, aplicar, conf
         resultado = aplicar(conn)
         # ids são crescentes (INTEGER PRIMARY KEY sem reaproveitar o maior), então "id > ultimo" = os novos
         cur = conn.execute("INSERT INTO operacoes_ia (criada_em, ferramenta, resumo, backup, impressao) VALUES (?, ?, ?, ?, '')",
-                           (datetime.now().isoformat(timespec="seconds"), ferramenta, resumo, str(backup)))
+                           (datetime.now().isoformat(timespec="seconds"), ferramenta, resumo(resultado) if callable(resumo) else resumo, str(backup)))
         conn.execute("UPDATE lancamentos SET operacao_ia_id = ? WHERE id > ?", (cur.lastrowid, ultimo))
         conn.execute("UPDATE operacoes_ia SET impressao = ? WHERE id = ?", (impressao(conn), cur.lastrowid))
         conn.commit()

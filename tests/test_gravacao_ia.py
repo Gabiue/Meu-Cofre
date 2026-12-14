@@ -102,3 +102,13 @@ def test_ferramentas_mcp_de_operacoes(banco, monkeypatch):
     assert [o["ferramenta"] for o in srv.operacoes_da_ia()] == ["teste"]
     assert srv.desfazer_ultima_operacao_da_ia()["ferramenta"] == "teste"
     assert asyncio.run(srv.mcp.list_tools())
+
+
+def test_duas_operacoes_seguidas_desfazem_na_ordem(banco):
+    antes = gravacao_ia.impressao(banco)
+    a = gravacao_ia.gravar(banco, "teste", "um", _lancar, confirmar=True)
+    b = gravacao_ia.gravar(banco, "teste", "dois", _lancar, confirmar=True)
+    assert a["backup"] != b["backup"]  # mesmo segundo: o segundo backup não pode sobrescrever o primeiro
+    gravacao_ia.desfazer(banco)
+    gravacao_ia.desfazer(banco)
+    assert gravacao_ia.impressao(banco) == antes

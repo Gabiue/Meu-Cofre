@@ -250,6 +250,10 @@ def fazer_backup(conn: sqlite3.Connection, versao_antiga: int, etiqueta: str | N
     pasta.mkdir(parents=True, exist_ok=True)
     carimbo = datetime.now().strftime("%Y%m%d-%H%M%S")
     destino = pasta / f"{origem.stem}-{carimbo}-{etiqueta or f'v{versao_antiga}'}.db"
+    n = 1
+    while destino.exists():  # dois backups no mesmo segundo (ex.: gravações seguidas da IA): não sobrescrever
+        n += 1
+        destino = pasta / f"{origem.stem}-{carimbo}-{etiqueta or f'v{versao_antiga}'}-{n}.db"
     copia = sqlite3.connect(destino)
     try:
         conn.backup(copia)

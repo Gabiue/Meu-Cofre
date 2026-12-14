@@ -69,7 +69,7 @@ def test_demais_ferramentas(demo):
 def test_ferramentas_listadas():
     nomes = {t.name for t in asyncio.run(srv.mcp.list_tools())}
     assert nomes == {"contas", "resumo_do_mes", "lancamentos", "gastos_por_categoria", "faturas", "carteira", "a_categorizar",
-                     "operacoes_da_ia", "desfazer_ultima_operacao_da_ia"}
+                     "operacoes_da_ia", "desfazer_ultima_operacao_da_ia", "importar_extrato"}
 
 
 def test_conexao_somente_leitura(demo):

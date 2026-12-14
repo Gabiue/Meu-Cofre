@@ -440,6 +440,8 @@ def test_migracao_v2_para_v3_preserva_dados_e_cria_backup(tmp_path):
     c.execute("ALTER TABLE lancamentos DROP COLUMN meta_id")
     c.execute("DROP TABLE metas")
     c.execute("ALTER TABLE contas DROP COLUMN final")
+    c.execute("ALTER TABLE lancamentos DROP COLUMN operacao_ia_id")  # e o que é da v12
+    c.execute("DROP TABLE operacoes_ia")
     c.execute("PRAGMA user_version = 2")
     c.execute("INSERT INTO recorrentes (descricao, valor_centavos, conta_id, dia_do_mes, inicio, assinatura) "
               "VALUES ('Netflix', -4490, 3, 7, '2026-01-01', 1)")

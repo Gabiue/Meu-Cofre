@@ -62,6 +62,25 @@ def _mes(ano: int | None, mes: int | None, hoje: date) -> tuple[int, int]:
     return ano or hoje.year, mes or hoje.month
 
 
+def _por_nome(linhas, nome: str) -> int | None:
+    """Id da linha cujo nome bate, sem distinguir maiúsculas nem acentos ("salario" acha "Salário")."""
+    alvo = lanc.normalizar(nome)
+    return next((r["id"] for r in linhas if lanc.normalizar(r["nome"]) == alvo), None)
+
+
+def _id_da_conta(conn: sqlite3.Connection, nome: str) -> int:
+    if (id_ := _por_nome(conn.execute("SELECT id, nome FROM contas"), nome)) is None:
+        raise ValueError(f"Conta '{nome}' não existe. Use a ferramenta `contas` pra ver os nomes.")
+    return id_
+
+
+def _id_da_categoria(conn: sqlite3.Connection, nome: str) -> int:
+    if (id_ := _por_nome(conn.execute("SELECT id, nome FROM categorias WHERE ativa = 1"), nome)) is None:
+        nomes = ", ".join(c["nome"] for c in lanc.listar_categorias(conn))
+        raise ValueError(f"Categoria '{nome}' não existe. Categorias ativas: {nomes}.")
+    return id_
+
+
 @mcp.tool()
 def contas() -> list[dict]:
     """Contas ativas com tipo e saldo de hoje. Cartão de crédito mostra a dívida em aberto (positiva, parcelas futuras
@@ -110,12 +129,7 @@ def lancamentos(inicio: str, fim: str, conta: str | None = None, texto: str | No
     da conta (opcional). `texto`: trecho da descrição, sem distinguir maiúsculas nem acentos (opcional). Valor
     negativo = saída, positivo = entrada. Devolve `total` encontrado e até `limite` itens em `itens`."""
     with _banco() as conn:
-        conta_id = None
-        if conta:
-            linha = conn.execute("SELECT id FROM contas WHERE lower(nome) = lower(?)", (conta,)).fetchone()
-            if linha is None:
-                raise ValueError(f"Conta '{conta}' não existe. Use a ferramenta `contas` pra ver os nomes.")
-            conta_id = linha["id"]
+        conta_id = _id_da_conta(conn, conta) if conta else None
         df = lanc.listar(conn, date.fromisoformat(inicio), date.fromisoformat(fim), conta_id)
     if texto:
         alvo = lanc.normalizar(texto)
@@ -270,10 +284,7 @@ def importar_extrato(
     def aplicar(conn: sqlite3.Connection) -> dict:
         extrato = (importar_pdf_caixa if nome.lower().endswith(".pdf") else importar_ofx).ler(arquivo)
         if conta:
-            linha = conn.execute("SELECT id FROM contas WHERE lower(nome) = lower(?)", (conta,)).fetchone()
-            if linha is None:
-                raise ValueError(f"Conta '{conta}' não existe. Use a ferramenta `contas` pra ver os nomes.")
-            conta_id = linha["id"]
+            conta_id = _id_da_conta(conn, conta)
         elif (conta_id := importar_ofx.conta_sugerida(conn, extrato)) is None:
             raise ValueError("Não achei a conta pelo banco do extrato: informe `conta` (veja os nomes na ferramenta `contas`).")
         previa = importar_ofx.prever(conn, extrato, conta_id, arquivo=nome)

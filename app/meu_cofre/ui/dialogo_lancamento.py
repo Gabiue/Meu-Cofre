@@ -684,7 +684,7 @@ class DialogoLancamento(QDialog):
 
     # --- Erros inline -----------------------------------------------------------------------
     def _mostrar_erro(self, rotulo: QLabel, campo: QLineEdit, texto: str) -> None:
-        rotulo.setText(f"!  {texto}")
+        rotulo.setText(texto)
         campo.setProperty("erro", True)
         _repolir(campo)
 
@@ -726,7 +726,7 @@ class DialogoLancamento(QDialog):
             primeiro = primeiro or self.descricao
 
         if self.transferencia and self.de.currentData() == self.para.currentData():
-            self.erro_para.setText("!  Escolha uma conta diferente da de origem.")
+            self.erro_para.setText("Escolha uma conta diferente da de origem.")
             self.para.setProperty("erro", True)
             _repolir(self.para)
             primeiro = primeiro or self.para
@@ -832,7 +832,7 @@ class DialogoLancamento(QDialog):
         self.repetir.setChecked(False)
         self._assinatura_manual = False
         self.completar.setModel(QStringListModel(lancamentos.descricoes_usadas(self.conn, self._tipo_categoria), self.completar))
-        self.aviso_salvo.setText("✓ " + self._ultima_mensagem)
+        self.aviso_salvo.setText(self._ultima_mensagem)
         self._oferecer_regra(descricao)
         self.valor.setFocus()
 
@@ -851,9 +851,9 @@ class DialogoLancamento(QDialog):
         try:
             cadastros.criar_regra(self.conn, self.padrao_regra.text(), self._oferta[0])
         except ValueError as erro:
-            self.texto_oferta.setText(f"! {erro}")
+            self.texto_oferta.setText(str(erro))
             return False
-        self.aviso_salvo.setText(f"✓ Regra criada: '{self.padrao_regra.text().strip()}' → {self._oferta[1]}")
+        self.aviso_salvo.setText(f"Regra criada: '{self.padrao_regra.text().strip()}' vai pra {self._oferta[1]}")
         self._oferta = None
         self.oferta_regra.setVisible(False)
         return True

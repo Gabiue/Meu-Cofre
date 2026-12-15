@@ -89,10 +89,11 @@ def test_item_lancamento_emite_id_e_formata_valor(app):
 
 
 def test_pilula_variantes_tem_icone(app):
-    assert Pilula("ok", "bom").text().startswith("▲")
-    assert Pilula("cuidado", "atencao").text().startswith("!")
-    assert Pilula("ruim", "ruim").text().startswith("▼")
-    assert Pilula("normal").text() == "normal"
+    assert Pilula("ok", "bom")._icone == "check" and Pilula("ok", "bom").text() == "ok"
+    assert Pilula("cuidado", "atencao")._icone == "alert-circle"
+    assert Pilula("ruim", "ruim")._icone == "alert-triangle"
+    assert Pilula("+3%", "bom", icone="trending-up")._icone == "trending-up"
+    assert Pilula("normal")._icone is None and Pilula("normal").property("icone") is False
     with pytest.raises(ValueError):
         Pilula("x", "inexistente")
 
@@ -101,7 +102,7 @@ def test_componentes_aceitam_textos_longos(app):
     cartao = Cartao(TEXTO_LONGO, TEXTO_LONGO, acao=Segmentado(["A", "B"]))
     cartao.corpo.addWidget(NumeroDestaque(TEXTO_LONGO, "R$ 99.999.999,99", TEXTO_LONGO, destaque=True))
     cartao.corpo.addWidget(Pilula("Texto de pílula razoavelmente longo", "atencao"))
-    cartao.corpo.addWidget(BotaoPrimario("+ Botão com texto médio"))
+    cartao.corpo.addWidget(BotaoPrimario("Botão com texto médio"))
     cartao.corpo.addWidget(BotaoSecundario("Cancelar"))
     cartao.corpo.addWidget(ItemLancamento(1, TEXTO_LONGO, TEXTO_LONGO, TEXTO_LONGO, "1 jan", -99999999))
     cartao.resize(500, 800)

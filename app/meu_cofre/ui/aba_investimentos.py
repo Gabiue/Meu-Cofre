@@ -31,7 +31,7 @@ from meu_cofre import cadastros, cotacoes, indicadores, investimentos, renda_var
 from meu_cofre.investimentos import NOMES_TIPO, Posicao
 from meu_cofre.lancamentos import formatar_brl, formatar_brl_inteiro
 from meu_cofre.relatorios import top_com_outros
-from meu_cofre.ui import tema
+from meu_cofre.ui import logos, tema
 from meu_cofre.ui.aba_metas import FormMovimento, _compacto, _rotulo
 from meu_cofre.ui.componentes import (
     BotaoPrimario,
@@ -56,9 +56,15 @@ LARGURA_LADO_A_LADO = 1100  # abaixo disso, a composição desce pra baixo da ev
 LARGURA_COLUNAS_COMPLETAS = 1000  # abaixo disso, a tabela esconde Quantidade e Preço atual
 LARGURA_ROSCA_LADO_A_LADO = 640  # ao lado do gráfico a legenda fica embaixo; sozinha, ao lado
 ORDEM_DOS_GRUPOS = ("renda_fixa", "tesouro", "acao", "fii")
+ICONES_TIPO = {"renda_fixa": "building-bank", "tesouro": "building-bank", "acao": "chart-candle", "fii": "building"}
 
 
 # --- Textos ----------------------------------------------------------------------------------------
+
+
+def _seta(pct: float) -> str | None:
+    """Ícone de uma rentabilidade: a direção, não um "ok" ou um alerta."""
+    return "trending-up" if pct > 0 else "trending-down" if pct < 0 else None
 
 
 def _pct(x: float, sinal: bool = False) -> str:
@@ -108,11 +114,11 @@ def explicacao_da_previsao(prev: dict) -> str:
 
 
 def texto_do_aporte(p: investimentos.ProgressoAporte) -> str:
-    """"de R$ 1.000 · faltam R$ 267,45" (ou "meta batida ✓", "passou R$ 120", "sem meta · definir")."""
+    """"de R$ 1.000 · faltam R$ 267,45" (ou "meta batida", "passou R$ 120", "sem meta · definir")."""
     if p.meta is None:
         return "sem meta · definir"
     situacao = {
-        "faltando": f"faltam {reais(p.falta)}", "batida": "meta batida ✓", "passou": f"passou {reais(p.aportado - p.meta)}",
+        "faltando": f"faltam {reais(p.falta)}", "batida": "meta batida", "passou": f"passou {reais(p.aportado - p.meta)}",
     }[p.situacao]
     return f"de {reais(p.meta)} · {situacao}"
 
@@ -395,18 +401,19 @@ class LinhaInvestimento(QFrame):
             preco = "—" if p["cotacao"] is None else formatar_brl(p["cotacao"])
             valor = "—" if p["valor_atual"] is None else formatar_brl(p["valor_atual"])
             pct = p["resultado_pct"]
-            rent = Pilula("—") if pct is None else Pilula(formatar_pct(pct, sinal=True), "bom" if pct > 0 else "ruim" if pct < 0 else "neutra")
+            rent = Pilula("—") if pct is None else Pilula(formatar_pct(pct, sinal=True), "bom" if pct > 0 else "ruim" if pct < 0 else "neutra", icone=_seta(pct))
         else:
             nome, apoio = a.nome, a.descricao_taxa
             quantidade = preco = "—"
             valor = ("≈ " if p.estimado else "") + formatar_brl(p.valor_atual)
             pct = p.rendimento_pct
-            rent = Pilula("—") if pct is None else Pilula(_pct(pct, sinal=True), "bom" if pct > 0 else "ruim" if pct < 0 else "neutra")
-        marcador = QLabel((nome or "?")[:1].upper())
+            rent = Pilula("—") if pct is None else Pilula(_pct(pct, sinal=True), "bom" if pct > 0 else "ruim" if pct < 0 else "neutra", icone=_seta(pct))
+        marcador = QLabel()
         marcador.setObjectName("ItemMarcador")
         marcador.setProperty("tipo", "saida")
         marcador.setFixedSize(32, 32)
         marcador.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        marcador.setPixmap(logos.pixmap_de_contorno(logos.interface(ICONES_TIPO.get(a.tipo, "chart-line")), tema.TEXTO_SECUNDARIO, 18))
         textos = QVBoxLayout()
         textos.setSpacing(0)
         self.nome = RotuloElidido(nome, "ItemDescricao")
@@ -447,7 +454,7 @@ class LinhaInvestimento(QFrame):
 
     def abrir(self, aberta: bool) -> None:
         self.cartao.setVisible(aberta)
-        self.seta.setText("▾" if aberta else "▸")
+        self.seta.setPixmap(logos.pixmap_de_contorno(logos.interface("chevron-down" if aberta else "chevron-right"), tema.TEXTO_APAGADO, 14))
 
     @property
     def aberta(self) -> bool:
@@ -501,7 +508,7 @@ class AbaInvestimentos(QScrollArea):
 
     # --- Montagem --------------------------------------------------------------------
     def _montar_resumo(self) -> QWidget:
-        self.botao_novo = BotaoPrimario("+ Novo investimento")
+        self.botao_novo = BotaoPrimario("Novo investimento")
         self.botao_novo.setToolTip("Cadastrar um CDB, uma caixinha, um título do Tesouro, uma ação ou um FII...")
         self.botao_novo.clicked.connect(lambda: self.novo_investimento())
         self.botao_importar = BotaoSecundario("Importar da B3")
@@ -941,7 +948,7 @@ class AbaInvestimentos(QScrollArea):
         return dialogo
 
     def novo_investimento(self) -> DialogoAtivo | None:
-        """"+ Novo investimento"."""
+        """"Novo investimento"."""
         return self._abrir_dialogo(None)
 
     def editar_investimento(self, ativo_id: int) -> DialogoAtivo | None:

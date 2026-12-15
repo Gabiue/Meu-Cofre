@@ -93,13 +93,13 @@ def test_aba_numeros_e_grupos(app, conn, varias):
     linhas = {l.nome.texto(): l for l in aba.linhas()}
     assert linhas["Vídeo"].tipo.text() == "assinatura" and linhas["Aluguel"].tipo.text() == "fixo"
     assert linhas["Vídeo"].valor.text() == "−R$ 39,90" and linhas["Salário"].valor.text() == "+R$ 5.200,00"
-    assert linhas["Vídeo"].situacao.text() == "✓ cobrada"
+    assert linhas["Vídeo"].situacao.text() == "cobrada"
     assert linhas["Música"].situacao.text() == "cobra em 8 dias"
     assert linhas["Vídeo"].quando.texto() == "todo dia 7 · Assinaturas"
     assert linhas["Aluguel"].quando.texto() == "todo dia 25 · Boleto · Moradia"
     assert linhas["Vídeo"].toolTip() == "desde set/2026 · R$ 80 até hoje"  # 2 cobranças de 39,90
     assert linhas["Aluguel"].marcador.property("tipo") == "logo" and not linhas["Aluguel"].marcador.pixmap().isNull()
-    assert linhas["Vídeo"].marcador.text() == "V"  # sem par: a inicial
+    assert linhas["Vídeo"].marcador.property("tipo") == "saida" and not linhas["Vídeo"].marcador.pixmap().isNull()  # sem par: o ícone da categoria
 
 
 def test_aba_filtros(app, conn, varias):
@@ -148,7 +148,7 @@ def test_pausar_e_retomar_pela_aba(app, conn, varias):
     musica.botao_pausa.trigger()
     assert avisos == ["Pausado: Música"]
     musica = next(l for l in aba.linhas() if l.nome.texto() == "Música")
-    assert musica.situacao.text() == "! pausada" and musica.botao_pausa.text() == "Retomar"
+    assert musica.situacao.text() == "pausada" and musica.botao_pausa.text() == "Retomar"
     assert aba._mensal.valor.text() == "R$ 1.539,90"  # a pausada sai da conta
     assert aba._ativas.valor.text() == "2 de 3" and aba._ativas.apoio.text() == "1 pausada"
     assert conn.execute("SELECT COUNT(*) FROM lancamentos WHERE descricao = 'Música' AND status = 'previsto'").fetchone()[0] == 0
@@ -255,7 +255,7 @@ def test_dialogo_recorrente_erros_inline_e_nao_grava(app, conn):
     d.valor.setText("abc")
     d.descricao.setText("  ")
     assert not d.salvar()
-    assert d.erro_valor.text().startswith("!") and d.erro_descricao.text() == "!  Diga o que é."
+    assert d.erro_valor.text() and d.erro_descricao.text() == "Diga o que é."
     assert rec.obter(conn, rid)["descricao"] == "Streaming"
     d.valor.setText("0")
     d.descricao.setText("Ok")
@@ -354,8 +354,8 @@ def test_recorrente_nos_recentes_tem_o_simbolo(app, conn):
                    conta_id=id_conta(conn, "Inter"), data=date(2026, 10, 19))
     j = _janela(conn)
     itens = {i.descricao.texto(): i for i in (j._lista.itemAt(k).widget() for k in range(j._lista.count()))}
-    assert itens["Vídeo"].detalhe.texto().startswith("↻ ")
-    assert not itens["Pão"].detalhe.texto().startswith("↻")
+    assert hasattr(itens["Vídeo"], "icone_recorrente")
+    assert not hasattr(itens["Pão"], "icone_recorrente")
     j.close()
 
 

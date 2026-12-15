@@ -67,7 +67,7 @@ def test_copiar_leva_a_previa_com_as_edicoes(app, conn):
     d.botao_copiar.click()
     copiado = QGuiApplication.clipboard().text()
     assert copiado == d.previa.toPlainText() and "## Pedido (editado)" in copiado
-    assert d.copiado.text() == "Copiado ✓"
+    assert d.copiado.text() == "Copiado"
 
 
 def test_atualizar_descarta_as_edicoes(app, conn):

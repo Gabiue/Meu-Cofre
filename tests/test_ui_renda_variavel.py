@@ -106,7 +106,7 @@ def test_grupos_acoes_e_fiis_com_os_numeros_da_posicao(app, conn):
     assert c.cotacao.text() == "R$ 33,00" and c.apoio_cotacao.text() == "de 29/10"
     assert c.valor_atual.text() == "R$ 2.970,00"
     assert c.resultado.text() == "+R$ 90,00" and c.resultado.property("tom") == "positivo"
-    assert c.pilula_resultado.text() == "▲ +3,12%" and c.pilula_resultado.property("variante") == "bom"
+    assert c.pilula_resultado.text() == "+3,12%" and c.pilula_resultado._icone == "trending-up" and c.pilula_resultado.property("variante") == "bom"
     assert c.apoio_resultado.text() == "lucro nas vendas: +R$ 480,00"
     assert c.proventos.text() == "R$ 45,50" and c.apoio_proventos.text().startswith("DY 1,53%")
     f = aba.cartao_da_acao(hglg)
@@ -126,7 +126,7 @@ def test_resultado_negativo_leva_pilula_ruim(app, conn):
     petr, _ = _cenario(conn)
     _cotar(conn, "PETR4", 2500)
     c = _aba(conn).cartao_da_acao(petr)
-    assert c.resultado.property("tom") == "negativo" and c.pilula_resultado.text().startswith("▼ −")
+    assert c.resultado.property("tom") == "negativo" and c.pilula_resultado.text().startswith("−")
     assert c.pilula_resultado.property("variante") == "ruim"
 
 
@@ -387,7 +387,7 @@ def test_importar_mostra_a_previa_e_so_grava_ao_confirmar(app, conn, planilha):
     assert not d.botao_importar.isEnabled() and d.arquivo.texto() == "Nenhum arquivo escolhido"
     assert d.carregar(planilha)
     assert d.arquivo.texto() == "movimentacao.xlsx"
-    assert d.pilula_novas.text() == "▲ 10 novas" and d.pilula_duplicadas.text() == "0 já importadas" and d.pilula_ignoradas.text() == "! 4 ignoradas"
+    assert d.pilula_novas.text() == "10 novas" and d.pilula_duplicadas.text() == "0 já importadas" and d.pilula_ignoradas.text() == "4 ignoradas"
     assert [l.ticker.text() for l in d.linhas_ativos] == ["PETR4", "VALE3", "HGLG11", "MXRF11"]
     assert [l.tipo.currentData() for l in d.linhas_ativos] == ["acao", "acao", "fii", "fii"]
     assert d.botao_importar.isEnabled() and d.botao_importar.text() == "Importar 10 operações"
@@ -424,7 +424,7 @@ def test_arquivo_invalido_mostra_o_erro_na_janela(app, conn, tmp_path):
     ruim.write_text("não é planilha", encoding="utf-8")
     d = _dialogo_b3(conn)
     assert not d.carregar(ruim)
-    assert not d.erro.isHidden() and d.erro.text().startswith("!  Não consegui abrir") and not d.botao_importar.isEnabled()
+    assert not d.erro.isHidden() and d.erro.text().startswith("Não consegui abrir") and not d.botao_importar.isEnabled()
     assert d.carregar(falsa.gerar(tmp_path / "ok.xlsx")) and d.erro.isHidden()  # um bom arquivo depois limpa o erro
     assert d.confirmar()
 

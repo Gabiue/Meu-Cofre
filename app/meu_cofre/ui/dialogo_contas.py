@@ -160,7 +160,7 @@ class DialogoContas(QDialog):
         self._lista_investimentos.setSpacing(0)
         coluna.addWidget(self._cartao_investimentos)
 
-        self.botao_adicionar = _compacto(BotaoSecundario("+ Adicionar cartão"))
+        self.botao_adicionar = _compacto(BotaoSecundario("Adicionar cartão"))
         self.botao_adicionar.clicked.connect(self.iniciar_adicao)
         self._cartao_cartoes = Cartao("Cartões", "Cartão cancelado? Desative: o histórico fica", acao=self.botao_adicionar)
         self._lista_cartoes = QVBoxLayout()
@@ -374,7 +374,7 @@ class DialogoContas(QDialog):
         return True
 
     def _mostrar_erro_saldo(self, conta_id: int, texto: str) -> None:
-        self._erros_saldo[conta_id].setText(f"!  {texto}")
+        self._erros_saldo[conta_id].setText(texto)
         self._erros_saldo[conta_id].setVisible(True)
         campo = self._saldos[conta_id]
         campo.setProperty("erro", True)
@@ -590,7 +590,7 @@ class DialogoContas(QDialog):
 
     # --- Ações dos cartões ------------------------------------------------------------------
     def _mostrar_erro_geral(self, texto: str) -> None:
-        self.erro_cartoes.setText(f"!  {texto}")
+        self.erro_cartoes.setText(texto)
         self.erro_cartoes.setVisible(True)
 
     def _limpar_erro_geral(self) -> None:
@@ -652,7 +652,7 @@ class DialogoContas(QDialog):
         try:
             cadastros.renomear_conta(self.conn, self._acao[1], self.campo_renomear.text())
         except ValueError as erro:
-            self.erro_renomear.setText(f"!  {erro}")
+            self.erro_renomear.setText(str(erro))
             self.campo_renomear.setProperty("erro", True)
             _repolir(self.campo_renomear)
             return False
@@ -693,7 +693,7 @@ class DialogoContas(QDialog):
                 final=self.editar_final.text(),
             )
         except ValueError as erro:
-            self.erro_editar.setText(f"!  {erro}")
+            self.erro_editar.setText(str(erro))
             return False
         self._gravou(f"Cartão atualizado: {nome}")
         return True
@@ -736,7 +736,7 @@ class DialogoContas(QDialog):
                 self.novo_final.text(),
             )
         except ValueError as erro:
-            self.erro_novo.setText(f"!  {erro}")
+            self.erro_novo.setText(str(erro))
             self.novo_nome.setProperty("erro", True)
             _repolir(self.novo_nome)
             self.novo_nome.setFocus()

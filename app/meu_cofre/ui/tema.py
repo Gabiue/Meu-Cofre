@@ -155,6 +155,7 @@ QToolTip {{ background: {CARTAO_ELEVADO}; color: {TEXTO}; border: 1px solid {BOR
 #Pilula[variante="feito"] {{ background: {VERDE_SUAVE}; border: 1px solid {VERDE_SUAVE_BORDA}; color: {VERDE}; }}
 #Pilula[variante="atencao"] {{ background: {DOURADO_SUAVE}; border: 1px solid {DOURADO_SUAVE_BORDA}; color: {DOURADO}; }}
 #Pilula[variante="ruim"] {{ background: {VERMELHO_SUAVE}; border: 1px solid {VERMELHO_SUAVE_BORDA}; color: {VERMELHO}; }}
+#Pilula[icone="true"] {{ padding-left: 27px; }} /* o ícone é desenhado em x = 9 (Pilula.paintEvent) */
 
 /* Botões */
 QPushButton#BotaoPrimario {{ background: {BOTAO_FUNDO}; color: {BOTAO_TEXTO}; border: 1px solid {BOTAO_FUNDO};

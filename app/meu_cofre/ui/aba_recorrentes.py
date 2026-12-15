@@ -176,12 +176,15 @@ class LinhaRecorrente(QFrame):
         self.setObjectName("LinhaRecorrente")
         apagada = bool(r.pausada) or not r.ativa
 
-        self.marcador = marcador = QLabel(r.descricao[:1].upper())
+        self.marcador = marcador = QLabel()
         marcador.setObjectName("ItemMarcador")
         marcador.setProperty("tipo", "entrada" if r.valor_centavos > 0 else "saida")
         marcador.setFixedSize(32, 32)
         marcador.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        if (icone := logos.icone_para(r.descricao)) is not None:  # logo da marca ou ícone da conta; sem par, a inicial
+        categoria = r.categoria if isinstance(r.categoria, str) else ""  # sem categoria vem NaN do pandas
+        tinta = tema.VERDE if r.valor_centavos > 0 else tema.TEXTO_SECUNDARIO
+        marcador.setPixmap(logos.pixmap_de_contorno(logos.icone_da_categoria(categoria), tinta, 18))
+        if (icone := logos.icone_para(r.descricao)) is not None:  # logo da marca ou ícone da conta; sem par, o da categoria
             marcador.setPixmap(logos.pixmap_do_icone(*icone, 18))
             marcador.setProperty("tipo", "logo")
         self.nome = RotuloElidido(r.descricao, "RecorrenteNome")

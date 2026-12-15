@@ -259,7 +259,7 @@ class DialogoImportarOfx(QDialog):
         return True
 
     def _mostrar_erro(self, texto: str) -> None:
-        self.erro.setText(f"!  {texto}" if texto else "")
+        self.erro.setText(texto if texto else "")
         self.erro.setVisible(bool(texto))
 
     def _prever(self) -> None:

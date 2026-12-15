@@ -132,7 +132,7 @@ def test_card_expande_e_mostra_parcela_destacada(app, conn):
     aba._alternar("2026-11")
     QApplication.processEvents()
     card = aba.card("2026-11")
-    assert card.corpo.isVisibleTo(aba) and card.seta.text() == "▾"
+    assert card.corpo.isVisibleTo(aba) and not card.seta.pixmap().isNull()
     por_descricao = {l.descricao.texto(): l for l in card.linhas}
     assert por_descricao["Cadeira presidente"].parcela.text() == "1/6"
     assert por_descricao["Cadeira presidente"].parcela.isVisibleTo(aba)
@@ -167,7 +167,7 @@ def test_marcar_como_paga_pelo_formulario(app, conn):
     assert not aba.form.isVisibleTo(aba)
     f = faturas.faturas_do_cartao(conn, cartao, HOJE)[0]
     assert (f.situacao, f.total_centavos, f.pago_centavos, f.data_pagamento) == ("paga", 123456, 123456, HOJE)
-    assert aba._fechada.valor.text() == "R$ 1.234,56" and aba.pilula_fechada.text() == "✓ paga"
+    assert aba._fechada.valor.text() == "R$ 1.234,56" and aba.pilula_fechada.text() == "paga"
     assert aba._aberta.valor.property("heroi") and aba._grade_destaque._itens[0] is aba._aberta  # paga: a aberta sobe
     assert not aba.botao_pagar.isVisibleTo(aba)
     assert aba.link_pagas.isVisibleTo(aba)
@@ -186,9 +186,9 @@ def test_pagamento_parcial_mostra_o_restante_e_deixa_pagar_de_novo(app, conn):
     assert (f.situacao, f.restante_centavos) == ("parcial", 23456)
     assert aba._fechada.valor.text() == "R$ 234,56"  # o que falta
     assert "Pago R$ 1.000,00 · falta R$ 234,56" in aba._fechada.apoio.text()
-    assert aba.pilula_fechada.text() == "! parcial"
+    assert aba.pilula_fechada.text() == "parcial"
     assert aba.botao_pagar.isVisibleTo(aba)  # continua podendo pagar
-    assert aba.card("2026-10").situacao.text() == "! parcial" and aba.card("2026-10").botao_pagar is not None
+    assert aba.card("2026-10").situacao.text() == "parcial" and aba.card("2026-10").botao_pagar is not None
 
     aba.botao_pagar.click()
     QApplication.processEvents()
@@ -208,7 +208,7 @@ def test_desfazer_logo_apos_pagar(app, conn):
     assert aba.form.confirmar()
     QApplication.processEvents()
     assert aba.aviso_pago.isVisibleTo(aba) and aba.botao_desfazer_agora.isVisibleTo(aba)
-    assert aba.texto_aviso_pago.text() == "Fatura de outubro paga ✓"
+    assert aba.texto_aviso_pago.text() == "Fatura de outubro paga"
     aba.recarregar()  # recarga externa (a janela faz isso) não tira o aviso
     assert aba.aviso_pago.isVisibleTo(aba)
 
@@ -276,7 +276,7 @@ def test_desfazer_pagamento_pede_confirmacao(app, conn):
     aba._alternar("2026-10")
     QApplication.processEvents()
     card = aba.card("2026-10")
-    assert card.situacao.text() == "✓ paga" and card.linhas[0].pago.text() == "✓"
+    assert card.situacao.text() == "paga" and not card.linhas[0].pago.pixmap().isNull()
     assert card.botao_desfazer.isVisibleTo(aba) and not card.confirmando_desfazer
 
     card.botao_desfazer.click()
@@ -308,7 +308,7 @@ def test_carteira_com_dois_cartoes_puxa_o_de_tras_pra_frente(app, conn):
     assert aba.carteira._anim.state() == aba.carteira._anim.State.Running  # recarregar não corta a animação
     assert aba._cartao_destaque.titulo.text() == "Inter Black •••• 5678"
     assert aba._fechada.rotulo.text() == "Fatura de novembro"  # fecha 25, vence 5: a de 15/10 já fechou
-    assert aba._fechada.valor.text() == "R$ 20,00" and aba.pilula_fechada.text() == "! vence em 7 dias"
+    assert aba._fechada.valor.text() == "R$ 20,00" and aba.pilula_fechada.text() == "vence em 7 dias"
 
 
 def test_carteira_clique_no_de_tras_e_setas(app, conn):

@@ -157,7 +157,7 @@ def test_pilulas_de_viabilidade_parcial_e_nao_cabe(app, conn):
     reserva = aba.cartao_da_meta(ids[0])
     assert not reserva.pilula_reserva.isHidden() and reserva.detalhe.isHidden()
     viagem = aba.cartao_da_meta(ids[1])
-    assert viagem.pilula.text() == "! atrasa até mai/2027" and viagem.pilula.property("variante") == "atencao"
+    assert viagem.pilula.text() == "atrasa até mai/2027" and viagem.pilula.property("variante") == "atencao"
     assert "Só sobram R$ 800" in viagem.detalhe.text() and not viagem.detalhe.isHidden()
     cadeira = aba.cartao_da_meta(ids[2])
     assert cadeira.pilula.text().endswith("não cabe agora") and cadeira.pilula.property("variante") == "ruim"

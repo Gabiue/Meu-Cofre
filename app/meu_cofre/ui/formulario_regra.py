@@ -104,7 +104,7 @@ class FormularioRegra(QFrame):
         return True
 
     def _falhar(self, texto: str, campo: QLineEdit) -> bool:
-        self.erro.setText(f"!  {texto}")
+        self.erro.setText(texto)
         campo.setProperty("erro", True)
         _repolir(campo)
         campo.setFocus()

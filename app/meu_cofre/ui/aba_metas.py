@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
 from meu_cofre import cadastros, metas
 from meu_cofre.lancamentos import formatar_brl, para_centavos
 from meu_cofre.metas import Meta
-from meu_cofre.ui import tema
+from meu_cofre.ui import logos, tema
 from meu_cofre.ui.componentes import (
     BotaoMenu,
     BarraProgresso,
@@ -223,12 +223,13 @@ class ItemMeta(QFrame):
         self.setObjectName("MetaItem")
         self.setProperty("selecionada", selecionada)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        marcador = QLabel(m.nome[:1].upper())
+        marcador = QLabel()
         marcador.setObjectName("ItemMarcador")
         marcador.setProperty("tipo", "saida")
         marcador.setFixedSize(40, 40)
         marcador.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        if foto is not None:  # a foto no lugar da inicial
+        marcador.setPixmap(logos.pixmap_de_contorno(logos.interface("target"), tema.DOURADO, 20))
+        if foto is not None:  # a foto no lugar do alvo
             marcador.setPixmap(foto_arredondada(QPixmap(str(foto)), 40, 8))
             marcador.setProperty("tipo", "foto")
         self.marcador = marcador
@@ -359,7 +360,7 @@ class FormMovimento(QFrame):
         return True
 
     def mostrar_erro(self, texto: str) -> None:
-        self.erro.setText(f"!  {texto}")
+        self.erro.setText(texto)
         self.valor.setProperty("erro", True)
         _repolir(self.valor)
 
@@ -688,7 +689,7 @@ class Simulador(Cartao):
         try:
             return para_centavos(texto)
         except ValueError:
-            self.erro.setText(f"!  {rotulo}: use só números, como 1.500,00.")
+            self.erro.setText(f"{rotulo}: use só números, como 1.500,00.")
             return None
 
     def simular(self) -> None:
@@ -698,7 +699,7 @@ class Simulador(Cartao):
         acrescimo = self._centavos(self.acrescimo, "Acréscimo")
         pronto = bool(valor) and valor > 0 and acrescimo is not None and acrescimo >= 0
         if valor is not None and valor < 0 or acrescimo is not None and acrescimo < 0:
-            self.erro.setText("!  Os valores não podem ser negativos.")
+            self.erro.setText("Os valores não podem ser negativos.")
         self.erro.setVisible(bool(self.erro.text()))
         self.dica.setVisible(not pronto)
         self.blocos.setVisible(pronto)
@@ -840,7 +841,7 @@ class AbaMetas(QScrollArea):
         self._lista = QVBoxLayout()
         self._lista.setSpacing(tema.ESPACO)
         self._cartao_lista.corpo.addLayout(self._lista)
-        self.botao_nova = QPushButton("+ Nova meta")
+        self.botao_nova = QPushButton("Nova meta")
         self.botao_nova.setObjectName("NovaMeta")
         self.botao_nova.setCursor(Qt.CursorShape.PointingHandCursor)
         self.botao_nova.setToolTip("Criar uma meta")
@@ -1042,7 +1043,7 @@ class AbaMetas(QScrollArea):
         return dialogo
 
     def nova_meta(self, **sugestao) -> DialogoMeta | None:
-        """"+ Nova meta". `sugestao`: nome, valor_centavos, mensal_centavos, reserva (pré-preenchem o diálogo)."""
+        """O botão "Nova meta". `sugestao`: nome, valor_centavos, mensal_centavos, reserva (pré-preenchem o diálogo)."""
         return self._abrir_dialogo(None, **sugestao)
 
     def editar_meta(self, meta_id: int) -> DialogoMeta | None:

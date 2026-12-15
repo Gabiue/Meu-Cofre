@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPus
 from meu_cofre import db, relatorio_mensal
 from meu_cofre.relatorio_automatico import PREF_CONTEXTO
 from meu_cofre.ui import tema
-from meu_cofre.ui.componentes import BotaoPrimario, BotaoSecundario
+from meu_cofre.ui.componentes import BotaoIcone, BotaoPrimario, BotaoSecundario
 
 LARGURA = 760
 
@@ -52,8 +52,8 @@ class DialogoRelatorio(QDialog):
             "apague o que não quiser mostrar e copie.", "DialogoDetalhe"))
 
         navegacao = QHBoxLayout()
-        self.botao_anterior = self._botao_mes("‹", "Mês anterior")
-        self.botao_seguinte = self._botao_mes("›", "Próximo mês")
+        self.botao_anterior = self._botao_mes("chevron-left", "Mês anterior")
+        self.botao_seguinte = self._botao_mes("chevron-right", "Próximo mês")
         self.rotulo_mes = QLabel()
         self.rotulo_mes.setObjectName("MesRotulo")
         self.rotulo_mes.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -103,11 +103,8 @@ class DialogoRelatorio(QDialog):
         self.botao_copiar.clicked.connect(self.copiar)
 
     @staticmethod
-    def _botao_mes(simbolo: str, dica: str) -> QPushButton:
-        botao = QPushButton(simbolo)
-        botao.setObjectName("BotaoMes")
-        botao.setToolTip(dica)
-        botao.setCursor(Qt.CursorShape.PointingHandCursor)
+    def _botao_mes(icone: str, dica: str) -> QPushButton:
+        botao = BotaoIcone(icone, dica, "BotaoMes")
         botao.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         return botao
 
@@ -137,5 +134,5 @@ class DialogoRelatorio(QDialog):
     def copiar(self) -> None:
         """Copia a prévia, como está agora (com as edições), pra área de transferência."""
         QGuiApplication.clipboard().setText(self.previa.toPlainText())
-        self.copiado.setText("Copiado ✓")
+        self.copiado.setText("Copiado")
         self._limpar_aviso.start()

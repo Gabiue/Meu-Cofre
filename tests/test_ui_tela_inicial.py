@@ -40,7 +40,7 @@ def _janela(conn, tamanho=(1500, 900)):
 
 
 def _itens(janela):
-    return [janela._lista.itemAt(i).widget() for i in range(janela._lista.count())]
+    return janela.itens_recentes()
 
 
 def test_banco_vazio_mostra_estados_vazios(app, conn):
@@ -91,7 +91,7 @@ def test_recentes_filtro_parcela_e_clique(app, conn):
     # só o que tem data até hoje: a 1ª parcela do Tênis (hoje), a Padaria e o Salário (ontem); parcelas futuras ficam de fora
     assert [i.descricao.texto() for i in itens] == ["Tênis", "Padaria", "Salário"]
     assert not janela._vazio_recentes.isVisibleTo(janela)
-    assert itens[1].data.text() == "ontem" and itens[0].data.text() == "hoje"
+    assert [w.text() for w in (janela._lista.itemAt(i).widget() for i in range(janela._lista.count())) if w.objectName() == "GrupoNome"] == ["Hoje", "Ontem"]
     assert itens[0].parcela.text() == "(1/6)"
     assert itens[1].parcela.isHidden()
 
@@ -135,7 +135,7 @@ def test_navegacao_de_mes_nao_passa_do_mes_atual(app, conn):
     fluxo = janela._painel_grafico.fluxo
     assert fluxo._pilha.currentWidget() is fluxo._vista  # setembro tem gasto
     # o mês escolhido só afeta o painel: resumo e recentes continuam "agora"
-    assert janela._lista.count() == 1
+    assert len(_itens(janela)) == 1
 
     for _ in range(10):  # atravessa a virada de ano
         janela.botao_mes_anterior.click()

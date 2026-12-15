@@ -623,7 +623,7 @@ class Simulador(Cartao):
     criar_meta = Signal(int, int)  # valor da compra, sugestão de mensal (0 se não há sobra livre)
 
     def __init__(self, conn: sqlite3.Connection, hoje: Callable[[], date], parent: QWidget | None = None):
-        super().__init__("Comprar agora ou parcelar?", "Compare antes de decidir", parent=parent)
+        super().__init__("Comprar agora ou parcelar?", parent=parent)
         self.conn = conn
         self._hoje = hoje
         self._valor_atual: int | None = None

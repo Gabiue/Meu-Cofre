@@ -150,12 +150,14 @@ QToolTip {{ background: {CARTAO_ELEVADO}; color: {TEXTO}; border: 1px solid {BOR
 /* Pílula */
 #Pilula {{ font-size: {PX_RODAPE}px; font-weight: 600; padding: 0 10px; border-radius: 12px;
           background: {VERDE_SUAVE}; border: 1px solid {VERDE_SUAVE_BORDA}; color: {TEXTO}; }}
-#Pilula[variante="neutra"] {{ background: transparent; border: 1px solid {BORDA}; color: {TEXTO_SECUNDARIO}; }}
+#Pilula[variante="neutra"] {{ background: transparent; border: none; padding: 0; color: {TEXTO_SECUNDARIO}; }}
 #Pilula[variante="bom"] {{ background: {VERDE_SUAVE}; border: 1px solid {VERDE_SUAVE_BORDA}; color: {VERDE}; }}
-#Pilula[variante="feito"] {{ background: {VERDE_SUAVE}; border: 1px solid {VERDE_SUAVE_BORDA}; color: {VERDE}; }}
+#Pilula[variante="feito"] {{ background: transparent; border: none; padding: 0; color: {VERDE}; }}
 #Pilula[variante="atencao"] {{ background: {DOURADO_SUAVE}; border: 1px solid {DOURADO_SUAVE_BORDA}; color: {DOURADO}; }}
 #Pilula[variante="ruim"] {{ background: {VERMELHO_SUAVE}; border: 1px solid {VERMELHO_SUAVE_BORDA}; color: {VERMELHO}; }}
+/* neutra e feito são texto simples, sem caixa: a pílula fica pro que pede atenção ou é resultado */
 #Pilula[icone="true"] {{ padding-left: 27px; }} /* o ícone é desenhado em x = 9 (Pilula.paintEvent) */
+#Pilula[icone="true"][variante="feito"], #Pilula[icone="true"][variante="neutra"] {{ padding-left: 18px; }} /* e em x = 0 */
 
 /* Botões */
 QPushButton#BotaoPrimario {{ background: {BOTAO_FUNDO}; color: {BOTAO_TEXTO}; border: 1px solid {BOTAO_FUNDO};

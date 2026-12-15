@@ -101,10 +101,11 @@ class Cartao(QFrame):
                 self.titulo.setObjectName("CartaoTitulo")
                 self.titulo.setWordWrap(True)
                 textos.addWidget(self.titulo)
-            if subtitulo:
+            if titulo or subtitulo:  # sem texto fica escondido, pronto pra quem precisar dizer algo depois
                 self.subtitulo = QLabel(subtitulo)
                 self.subtitulo.setObjectName("CartaoSubtitulo")
                 self.subtitulo.setWordWrap(True)
+                self.subtitulo.setVisible(bool(subtitulo))
                 textos.addWidget(self.subtitulo)
             cab.addLayout(textos, 1)
             if acao:
@@ -134,7 +135,8 @@ def pintar_icone(widget: QWidget, arquivo: Path, tinta: str, lado: int, x: float
 
 
 class Pilula(QLabel):
-    """Texto curto em pílula. Variantes: neutra, bom, atencao, ruim.
+    """Texto curto em pílula. Variantes: neutra, bom, feito, atencao, ruim. Neutra e feito saem como texto simples
+    (sem caixa); a caixa fica pro que pede atenção ou é resultado.
 
     Cor nunca vai sozinha: as variantes de status ganham um ícone desenhado antes do texto (✓ no bom e no feito,
     alerta na atenção e no ruim). "feito" é o "bom" de algo que já aconteceu (cobrada). `icone` troca o da variante
@@ -169,7 +171,8 @@ class Pilula(QLabel):
         super().paintEvent(evento)
         if self._icone:
             cor = getattr(tema, self.CORES.get(self.property("variante"), "TEXTO_SECUNDARIO"))
-            pintar_icone(self, logos.interface(self._icone), cor, self.LADO_ICONE, x=9)
+            sem_caixa = self.property("variante") in ("neutra", "feito")
+            pintar_icone(self, logos.interface(self._icone), cor, self.LADO_ICONE, x=0 if sem_caixa else 9)
 
 
 class BarraProgresso(QWidget):
@@ -520,6 +523,7 @@ class ItemLancamento(QFrame):
         self.valor.setObjectName("ItemValor")
         self.data = QLabel(data)
         self.data.setObjectName("ItemData")
+        self.data.setVisible(bool(data))  # na lista agrupada por dia, a data fica no cabeçalho
         direita = QVBoxLayout()
         direita.setSpacing(2)
         direita.addStretch(1)

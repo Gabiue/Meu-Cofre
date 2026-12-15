@@ -91,7 +91,6 @@ def test_aba_numeros_e_grupos(app, conn, varias):
     # cartão antes da conta corrente; dentro do grupo, por nome
     assert _nomes(aba) == ["Música", "Vídeo", "Aluguel", "Salário"]
     linhas = {l.nome.texto(): l for l in aba.linhas()}
-    assert linhas["Vídeo"].tipo.text() == "assinatura" and linhas["Aluguel"].tipo.text() == "fixo"
     assert linhas["Vídeo"].valor.text() == "−R$ 39,90" and linhas["Salário"].valor.text() == "+R$ 5.200,00"
     assert linhas["Vídeo"].situacao.text() == "cobrada"
     assert linhas["Música"].situacao.text() == "cobra em 8 dias"
@@ -342,7 +341,7 @@ def test_previsto_nao_aparece_nos_recentes_mas_entra_no_livre(app, conn):
     _criar(conn, "Aluguel", valor=-150000, conta="Inter", metodo="boleto", dia=28, assinatura=False, cat="Moradia",
            inicio=date(2026, 10, 1))
     j = _janela(conn)
-    itens = [j._lista.itemAt(i).widget() for i in range(j._lista.count())]
+    itens = j.itens_recentes()
     assert itens == []  # previsto de 28/out: ainda não aconteceu
     assert j._livre.valor.text() == "R$ 8.500,00"
     j.close()
@@ -353,7 +352,7 @@ def test_recorrente_nos_recentes_tem_o_simbolo(app, conn):
     lanc.registrar(conn, entrada=False, valor_centavos=1000, descricao="Pão", categoria_id=None, metodo="pix",
                    conta_id=id_conta(conn, "Inter"), data=date(2026, 10, 19))
     j = _janela(conn)
-    itens = {i.descricao.texto(): i for i in (j._lista.itemAt(k).widget() for k in range(j._lista.count()))}
+    itens = {i.descricao.texto(): i for i in j.itens_recentes()}
     assert hasattr(itens["Vídeo"], "icone_recorrente")
     assert not hasattr(itens["Pão"], "icone_recorrente")
     j.close()

@@ -188,13 +188,11 @@ class LinhaRecorrente(QFrame):
             marcador.setPixmap(logos.pixmap_do_icone(*icone, 18))
             marcador.setProperty("tipo", "logo")
         self.nome = RotuloElidido(r.descricao, "RecorrenteNome")
-        self.nome.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)  # a pílula fica colada no nome
+        self.nome.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.nome.setProperty("apagada", apagada)
-        self.tipo = Pilula("assinatura" if r.assinatura else "fixo")
         titulo = QHBoxLayout()
         titulo.setSpacing(tema.ESPACO)
         titulo.addWidget(self.nome)
-        titulo.addWidget(self.tipo)
         titulo.addStretch(1)
 
         partes = [f"todo dia {int(r.dia_do_mes)}"]
@@ -380,7 +378,7 @@ class AbaRecorrentes(QScrollArea):
     def _montar_lista(self) -> Cartao:
         self.filtro = Segmentado(list(OPCOES_FILTRO), "Ambos")
         self.filtro.escolhido.connect(lambda _o: self.recarregar())
-        self._cartao_lista = Cartao("Assinaturas e fixos", "Agrupadas por onde cobram", acao=self.filtro)
+        self._cartao_lista = Cartao("Assinaturas e fixos", acao=self.filtro)
         self._lista = QVBoxLayout()
         self._lista.setSpacing(0)
         self._cartao_lista.corpo.addWidget(self._montar_simulacao())
@@ -489,9 +487,8 @@ class AbaRecorrentes(QScrollArea):
         self.botao_encerradas.setText(
             "Esconder encerradas" if self._mostrar_encerradas else f"Mostrar encerradas ({len(encerradas)})"
         )
-        self._cartao_lista.subtitulo.setText(
-            "Agrupadas por onde cobram" if not ativas.empty else "Nada ativo por enquanto"
-        )
+        self._cartao_lista.subtitulo.setText("" if not ativas.empty else "Nada ativo por enquanto")
+        self._cartao_lista.subtitulo.setVisible(ativas.empty)
 
     def _carregar_numeros(self, hoje: date, filtro: str) -> None:
         r = recorrentes.resumo(self.conn, hoje, filtro)

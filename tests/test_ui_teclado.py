@@ -98,9 +98,9 @@ def test_filtro_dos_recentes_so_pelo_teclado(app, conn):
     janela = _janela(conn)
     janela.seletor_recentes.setFocus()
     QTest.keyClick(janela.seletor_recentes, Qt.Key.Key_Right)
-    assert janela.seletor_recentes.atual() == "Entradas" and janela._lista.count() == 1
+    assert janela.seletor_recentes.atual() == "Entradas" and len(janela.itens_recentes()) == 1
     QTest.keyClick(janela.seletor_recentes, Qt.Key.Key_Right)
-    assert janela.seletor_recentes.atual() == "Saídas" and janela._lista.count() == 1
+    assert janela.seletor_recentes.atual() == "Saídas" and len(janela.itens_recentes()) == 1
     janela.close()
 
 

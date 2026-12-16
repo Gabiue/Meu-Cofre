@@ -34,6 +34,7 @@ from meu_cofre.lancamentos import formatar_brl, para_centavos
 from meu_cofre.metas import Meta
 from meu_cofre.ui import logos, tema
 from meu_cofre.ui.componentes import (
+    BlocoResposta,
     BotaoMenu,
     BarraProgresso,
     BotaoPrimario,
@@ -804,17 +805,13 @@ class AbaMetas(QScrollArea):
         self.recarregar()
 
     # --- Montagem --------------------------------------------------------------------
-    def _montar_resumo(self) -> GradeResponsiva:
-        self._guardado = NumeroDestaque("Guardado", "", "", destaque=True)
+    def _montar_resumo(self) -> BlocoResposta:
+        self._guardado = NumeroDestaque("Guardado", "", "")
         self._sobra_media = NumeroDestaque("Sobra média por mês", "", "")
         self._comprometido = NumeroDestaque("Comprometido com metas", "", "")
-        self._livre = NumeroDestaque("Livre pra novas metas", "", "")
-        grade = GradeResponsiva(largura_minima_item=LARGURA_MINIMA_NUMERO, espaco=3 * tema.ESPACO, colunas_permitidas=(4, 2, 1))
-        for numero in (self._guardado, self._sobra_media, self._comprometido, self._livre):
-            bloco = Cartao()
-            bloco.corpo.addWidget(numero)
-            grade.adicionar(bloco)
-        return grade
+        self._livre = NumeroDestaque("Livre pra novas metas", "", "", destaque=True)  # verde: o que ainda está disponível
+        apoios = [self._guardado, self._sobra_media, self._comprometido]
+        return BlocoResposta(self._livre, apoios, largura_minima_apoio=LARGURA_MINIMA_NUMERO)
 
     def _montar_reserva(self) -> Cartao:
         cartao = Cartao("Sugestão")

@@ -320,6 +320,34 @@ class GradeResponsiva(QWidget):
         super().resizeEvent(evento)
 
 
+class BlocoResposta(Cartao):
+    """A resposta da tela em número grande e, embaixo de uma linha, os números de apoio (o Resumo do Início é o
+    modelo). No lugar de vários cartões iguais, em que todo número grita igual."""
+
+    def __init__(
+        self,
+        resposta: NumeroDestaque,
+        apoios: list[NumeroDestaque],
+        titulo: str = "",
+        acao: QWidget | None = None,
+        largura_minima_apoio: int = 185,
+        parent: QWidget | None = None,
+    ):
+        super().__init__(titulo, acao=acao, parent=parent)
+        resposta.valor.setProperty("heroi", True)
+        self.corpo.addWidget(resposta)
+        linha = QFrame()
+        linha.setObjectName("Separador")
+        linha.setFixedHeight(1)
+        self.corpo.addSpacing(tema.ESPACO)
+        self.corpo.addWidget(linha)
+        self.corpo.addSpacing(tema.ESPACO)
+        self.grade = GradeResponsiva(largura_minima_apoio, 3 * tema.ESPACO, colunas_permitidas=(len(apoios), 1))
+        for numero in apoios:
+            self.grade.adicionar(numero)
+        self.corpo.addWidget(self.grade)
+
+
 class BotaoPrimario(QPushButton):
     """Botão verde de ação principal."""
 

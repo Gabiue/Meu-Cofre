@@ -34,6 +34,7 @@ from meu_cofre.relatorios import top_com_outros
 from meu_cofre.ui import logos, tema
 from meu_cofre.ui.aba_metas import FormMovimento, _compacto, _rotulo
 from meu_cofre.ui.componentes import (
+    BlocoResposta,
     BotaoPrimario,
     BotaoSecundario,
     BotaoMenu,
@@ -529,12 +530,8 @@ class AbaInvestimentos(QScrollArea):
         self._rendimento = NumeroDestaque("Rendimento no ano", "", "")
         self._pilula_cdi = Pilula("", "neutra")
         self._rendimento.adicionar(self._pilula_cdi)
-        self._previsao = NumeroDestaque("Previsão 31/12", "", "", destaque=True)
-        grade = GradeResponsiva(largura_minima_item=LARGURA_MINIMA_NUMERO, espaco=3 * tema.ESPACO, colunas_permitidas=(4, 2, 1))
-        for numero in (self._patrimonio, self._aporte, self._rendimento, self._previsao):
-            bloco = Cartao()
-            bloco.corpo.addWidget(numero)
-            grade.adicionar(bloco)
+        self._previsao = NumeroDestaque("Previsão 31/12", "", "")
+        grade = BlocoResposta(self._patrimonio, [self._aporte, self._rendimento, self._previsao], largura_minima_apoio=LARGURA_MINIMA_NUMERO)
         topo = QWidget()
         coluna = QVBoxLayout(topo)
         coluna.setContentsMargins(0, 0, 0, 0)
@@ -600,7 +597,7 @@ class AbaInvestimentos(QScrollArea):
     def _montar_proventos(self) -> Cartao:
         self._cartao_proventos = Cartao("Proventos", "Dividendos, JCP e rendimentos de ações e FIIs")
         self._recebidos = NumeroDestaque("Recebidos no ano", "", "")
-        self._estimativa = NumeroDestaque("Próximos 12 meses (estimativa)", "", "pelo que cada cota pagou nos últimos 12 meses", destaque=True)
+        self._estimativa = NumeroDestaque("Próximos 12 meses (estimativa)", "", "pelo que cada cota pagou nos últimos 12 meses")
         grade = GradeResponsiva(largura_minima_item=LARGURA_MINIMA_NUMERO, espaco=3 * tema.ESPACO)
         grade.adicionar(self._recebidos)
         grade.adicionar(self._estimativa)

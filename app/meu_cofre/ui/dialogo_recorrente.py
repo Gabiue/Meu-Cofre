@@ -268,7 +268,7 @@ class DialogoRecorrente(QDialog):
 
     # --- Erros inline --------------------------------------------------------------------
     def _mostrar_erro(self, rotulo: QLabel, campo: QLineEdit, texto: str) -> None:
-        rotulo.setText(f"!  {texto}")
+        rotulo.setText(texto)
         campo.setProperty("erro", True)
         _repolir(campo)
 

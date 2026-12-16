@@ -120,7 +120,7 @@ def test_texto_do_aporte_nos_quatro_casos():
         return inv.ProgressoAporte(meta, aportado, [], situacao, falta)
 
     assert texto_do_aporte(prog(100_000, 73_255, "faltando", 26_745)) == "de R$ 1.000 · faltam R$ 267,45"
-    assert texto_do_aporte(prog(100_000, 98_000, "batida")) == "de R$ 1.000 · meta batida ✓"
+    assert texto_do_aporte(prog(100_000, 98_000, "batida")) == "de R$ 1.000 · meta batida"
     assert texto_do_aporte(prog(100_000, 112_000, "passou")) == "de R$ 1.000 · passou R$ 120"
     assert texto_do_aporte(prog(None, 0, "sem_meta")) == "sem meta · definir"
 
@@ -168,7 +168,7 @@ def test_topo_mostra_o_progresso_do_aporte_do_mes(app, conn):
     assert aba._aporte_ativos.texto() == "CDB Inter R$ 732,55" and not aba._aporte_ativos.isHidden()
     inv.aportar(conn, ativo, 26_745, id_conta(conn, "Inter"), date(2026, 10, 6))
     aba.recarregar()
-    assert aba._aporte.apoio.text() == "de R$ 1.000 · meta batida ✓"
+    assert aba._aporte.apoio.text() == "de R$ 1.000 · meta batida"
     inv.aportar(conn, ativo, 20_000, id_conta(conn, "Inter"), date(2026, 10, 7))
     aba.recarregar()
     assert aba._aporte.apoio.text() == "de R$ 1.000 · passou R$ 200"
@@ -226,7 +226,7 @@ def test_lista_agrupada_por_tipo_com_caixinhas_primeiro(app, conn):
     assert [x.nome.texto() for x in linhas] == ["Caixinhas (metas)", "CDB Inter", "Tesouro Selic 2029"]
     assert all(not x.aberta for x in linhas)  # a tabela começa fechada: uma linha por investimento
     linhas[1].alternada.emit(linhas[1].id_ativo)  # clicar abre o cartão completo embaixo
-    assert linhas[1].aberta and linhas[1].seta.text() == "▾" and not linhas[0].aberta
+    assert linhas[1].aberta and not linhas[1].seta.pixmap().isNull() and not linhas[0].aberta
     aba.recarregar()
     assert next(x for x in aba.linhas() if x.id_ativo == linhas[1].id_ativo).aberta  # continua aberta
     cdb = aba.cartoes()[1]

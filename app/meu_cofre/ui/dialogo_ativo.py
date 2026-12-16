@@ -341,7 +341,7 @@ class DialogoAtivo(QDialog):
 
     # --- Erros inline --------------------------------------------------------------------
     def _mostrar_erro(self, rotulo: QLabel, campo: QLineEdit | None, texto: str) -> None:
-        rotulo.setText(f"!  {texto}")
+        rotulo.setText(texto)
         if campo is not None:
             campo.setProperty("erro", True)
             _repolir(campo)
@@ -404,7 +404,7 @@ class DialogoAtivo(QDialog):
             primeiro = primeiro or self.taxa
         venc, atual = campos["vencimento"], self._original.vencimento if self._original else None
         if venc is not None and venc < self._hoje and venc != atual:
-            self.erro_vencimento.setText("!  Esse vencimento já passou.")
+            self.erro_vencimento.setText("Esse vencimento já passou.")
         if primeiro:
             primeiro.setFocus()
             primeiro.selectAll()

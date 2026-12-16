@@ -216,7 +216,7 @@ def test_salvar_e_lancar_outro(app, conn):
     d.gravado.connect(avisos.append)
     assert d.salvar_e_lancar_outro()
     assert d.isVisible() and avisos == ["Salvo: Almoço (R$ 32,50)"]
-    assert d.aviso_salvo.text() == "✓ Salvo: Almoço (R$ 32,50)"
+    assert d.aviso_salvo.text() == "Salvo: Almoço (R$ 32,50)"
     assert d.valor.text() == "" and d.descricao.text() == "" and d.categoria.currentIndex() == -1
     assert d.valor.hasFocus()
     assert (d.tipo.atual(), d.metodo.atual(), d.conta.currentData(), d.data.date()) == (

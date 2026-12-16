@@ -47,7 +47,7 @@ class DialogoCategorias(QDialog):
         self.novo_nome: dict[str, QLineEdit] = {}
         self.nova_natureza: CampoLista | None = None  # só nas despesas
         self.erro_novo: dict[str, QLabel] = {}
-        self.formulario_regra: FormularioRegra | None = None  # aberto por "+ Nova regra" ou "Editar"
+        self.formulario_regra: FormularioRegra | None = None  # aberto por "Nova regra" ou "Editar"
         self.oferta_regra: QWidget | None = None  # "Aplicar a N lançamentos..." depois de salvar uma regra
         self.texto_oferta: QLabel | None = None
 
@@ -101,7 +101,7 @@ class DialogoCategorias(QDialog):
         raiz.addWidget(barra)
 
     def _montar_secao(self, tipo: str, titulo: str, dica: str) -> Cartao:
-        adicionar = _compacto(BotaoSecundario("+ Nova categoria"))
+        adicionar = _compacto(BotaoSecundario("Nova categoria"))
         adicionar.clicked.connect(lambda _c=False, t=tipo: self.iniciar_adicao(t))
         self._botoes_adicionar[tipo] = adicionar
         cartao = Cartao(titulo, dica, acao=adicionar)
@@ -120,7 +120,7 @@ class DialogoCategorias(QDialog):
         return cartao
 
     def _montar_regras(self) -> Cartao:
-        nova = _compacto(BotaoSecundario("+ Nova regra"))
+        nova = _compacto(BotaoSecundario("Nova regra"))
         nova.clicked.connect(lambda _c=False: self.iniciar_regra())
         self.botao_nova_regra = nova
         cartao = Cartao("Regras", "Descrição que casa vira a categoria sozinha; menor prioridade vence", acao=nova)
@@ -356,7 +356,7 @@ class DialogoCategorias(QDialog):
         try:
             cadastros.renomear_categoria(self.conn, self._acao[1], self.campo_renomear.text())
         except ValueError as erro:
-            self.erro_renomear.setText(f"!  {erro}")
+            self.erro_renomear.setText(str(erro))
             self.campo_renomear.setProperty("erro", True)
             _repolir(self.campo_renomear)
             return False
@@ -393,7 +393,7 @@ class DialogoCategorias(QDialog):
         try:
             cadastros.criar_categoria(self.conn, self.novo_nome[tipo].text(), tipo, natureza)
         except ValueError as erro:
-            self.erro_novo[tipo].setText(f"!  {erro}")
+            self.erro_novo[tipo].setText(str(erro))
             self.novo_nome[tipo].setProperty("erro", True)
             _repolir(self.novo_nome[tipo])
             self.novo_nome[tipo].setFocus()

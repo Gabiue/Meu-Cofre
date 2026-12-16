@@ -87,7 +87,7 @@ def test_valor_vazio_da_erro_e_enter_e_ctrl_enter_valem(app, conn):
     assert d.erro_valor.text() and d.isVisible()
     d.valor.setText("10")
     QTest.keyClick(d, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)  # salvar e lançar outro
-    assert d.isVisible() and d.valor.text() == "" and d.aviso_salvo.text().startswith("✓ Transferido")
+    assert d.isVisible() and d.valor.text() == "" and d.aviso_salvo.text().startswith("Transferido")
     assert conn.execute("SELECT COUNT(*) FROM lancamentos").fetchone()[0] == 2
     QTest.keyClick(d, Qt.Key.Key_Escape)
     assert not d.isVisible()
@@ -135,7 +135,7 @@ def test_recentes_mostram_a_transferencia_uma_vez(app, conn):
     assert len(itens) == 1
     (item,) = itens
     assert item.detalhe.texto() == "Inter → Carteira" and item.valor.text() == "R$ 250,00"
-    assert item.findChild(type(item.valor), "ItemMarcador").text() == "⇄"
+    assert item.findChild(type(item.valor), "ItemMarcador").property("tipo") == "transferencia"
     j.seletor_recentes.clicar("Saídas")
     assert j._lista.count() == 0
     j.seletor_recentes.clicar("Entradas")

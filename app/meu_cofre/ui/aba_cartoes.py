@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
 from meu_cofre import cadastros, faturas, lancamentos
 from meu_cofre.faturas import Fatura
 from meu_cofre.lancamentos import formatar_brl, nome_com_final, para_centavos
-from meu_cofre.ui import tema
+from meu_cofre.ui import logos, tema
 from meu_cofre.ui.componentes import (
     BotaoPrimario,
     BotaoSecundario,
@@ -203,7 +203,7 @@ class FormPagamento(QFrame):
         self._mostrar_erro(texto)
 
     def _mostrar_erro(self, texto: str) -> None:
-        self.erro.setText(f"!  {texto}")
+        self.erro.setText(texto)
         self.valor.setProperty("erro", True)
         _repolir(self.valor)
 
@@ -232,7 +232,7 @@ class LinhaCompra(QFrame):
     """Uma compra da fatura: data, descrição com a parcela em destaque, categoria e valor.
 
     `valor_centavos` vem como no lançamento (compra < 0); na fatura a compra aparece positiva e o estorno
-    com "−". Em fatura paga, um ✓ discreto antes do valor.
+    com "−". Em fatura paga, um ícone de pago discreto antes do valor.
     """
 
     def __init__(self, dia: date, descricao: str, categoria: str, valor_centavos: int, parcela: str, paga: bool,
@@ -254,7 +254,9 @@ class LinhaCompra(QFrame):
         self.categoria = RotuloElidido(categoria, "ItemDetalhe")
         self.categoria.setFixedWidth(170)
         self.categoria.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)  # o elidido ignora o tamanho; aqui vale o fixo
-        self.pago = _rotulo("✓" if paga else "", "CompraPago")
+        self.pago = _rotulo("", "CompraPago")
+        if paga:
+            self.pago.setPixmap(logos.pixmap_de_contorno(logos.interface("check"), tema.TEXTO_APAGADO, 14))
         self.pago.setFixedWidth(14)
         valor = -valor_centavos
         self.valor = _rotulo(("−" if valor < 0 else "") + formatar_brl(abs(valor)), "CompraValor")
@@ -291,7 +293,8 @@ class FaturaCard(QFrame):
         self.cabecalho.setObjectName("FaturaCabecalho")
         self.cabecalho.setCursor(Qt.CursorShape.PointingHandCursor)
         self.cabecalho.clicado.connect(lambda: self.alternar.emit(f.referencia))
-        self.seta = _rotulo("▾" if expandida else "▸", "FaturaSeta")
+        self.seta = _rotulo("", "FaturaSeta")
+        self.seta.setPixmap(logos.pixmap_de_contorno(logos.interface("chevron-down" if expandida else "chevron-right"), tema.TEXTO_APAGADO, 14))
         self.seta.setFixedWidth(14)
         self.nome = RotuloElidido(titulo_da_fatura(f, hoje), "FaturaNome")
         self.nome.setProperty("paga", paga)
@@ -646,7 +649,7 @@ class AbaCartoes(QScrollArea):
         linha.addWidget(self._grade_destaque, 1)
         self._cartao_destaque.corpo.addLayout(linha)
         self._cartao_destaque.titulo.setVisible(False)  # o nome já está no cartão desenhado
-        self.aviso_pago = QFrame()  # "Fatura de X paga ✓" + Desfazer, logo após pagar
+        self.aviso_pago = QFrame()  # "Fatura de X paga" + Desfazer, logo após pagar
         self.aviso_pago.setObjectName("FormPagamento")
         linha_aviso = QHBoxLayout(self.aviso_pago)
         p = 2 * tema.ESPACO
@@ -852,7 +855,7 @@ class AbaCartoes(QScrollArea):
         if pagamento is None:
             self._pago_agora = None
         elif f.paga:
-            self.texto_aviso_pago.setText(f"{titulo_da_fatura(f, hoje)} paga ✓")
+            self.texto_aviso_pago.setText(f"{titulo_da_fatura(f, hoje)} paga")
         else:
             self.texto_aviso_pago.setText(
                 f"Pagamento de {formatar_brl(pagamento['valor_centavos'])} registrado · falta {formatar_brl(f.restante_centavos)}"

@@ -3,7 +3,7 @@ assinaturas não sai do PC).
 
 Marcas: Simple Icons (CC0), com a cor oficial de cada uma. Genéricos (aluguel, luz, internet...): Tabler Icons (MIT).
 `icone_para(descricao)` casa pelo nome, sem diferenciar maiúsculas e acentos e só por palavra inteira ("Máximo" não
-vira "Max"); marca antes de genérico. Sem par: None, e quem chama mostra a inicial.
+vira "Max"); marca antes de genérico. Sem par: None, e quem chama mostra o ícone da categoria.
 """
 
 import re
@@ -106,9 +106,59 @@ def icone_para(descricao: str) -> tuple[Path, str | None] | None:
     return None
 
 
+# ícone de cada categoria (logos/interface, Tabler), por palavra do nome: casa também categoria renomeada ou criada.
+# Na ordem: "contas da casa" antes de "casa", "a categorizar" antes de tudo.
+CATEGORIAS = {
+    "question-mark": ("a categorizar",),
+    "bulb": ("contas da casa", "contas", "luz", "energia"),
+    "home": ("moradia", "aluguel", "casa"),
+    "shopping-cart": ("mercado", "supermercado", "feira"),
+    "bus": ("transporte", "uber", "onibus", "combustivel", "carro"),
+    "heart-rate-monitor": ("saude", "farmacia", "medico"),
+    "school": ("educacao", "curso", "escola", "faculdade"),
+    "receipt-tax": ("impostos", "tarifas", "taxas"),
+    "tools-kitchen-2": ("alimentacao", "restaurante", "almoco", "lanche"),
+    "moped": ("delivery", "ifood"),
+    "shopping-bag": ("compras", "roupas"),
+    "scissors": ("cuidados", "beleza", "cabelo"),
+    "gift": ("presentes", "doacoes", "doacao"),
+    "ticket": ("lazer", "cinema", "viagem"),
+    "repeat": ("assinaturas", "assinatura", "streaming"),
+    "briefcase": ("salario", "trabalho"),
+    "coins": ("renda extra", "extra", "freela"),
+    "receipt-refund": ("reembolsos", "reembolso", "estorno"),
+    "chart-line": ("rendimentos", "rendimento", "dividendos", "juros"),
+    "credit-card": ("pagamento de fatura", "fatura"),
+    "pig-money": ("guardar em meta", "meta", "caixinha"),
+    "arrows-exchange": ("transferencia",),
+    "dots-circle-horizontal": ("outros",),
+}
+
+
+def interface(nome: str) -> Path:
+    """Ícone de interface (Tabler, traço) pelo nome do arquivo, ex.: "check"."""
+    return PASTA / "interface" / f"{nome}.svg"
+
+
+def icone_da_categoria(nome: str) -> Path:
+    """O ícone que a categoria nomeia; sem par, uma etiqueta."""
+    texto = _normalizar(nome)
+    for icone, palavras in CATEGORIAS.items():
+        if any(_casa(texto, p) for p in palavras):
+            return interface(icone)
+    return interface("tag")
+
+
 def _escura(cor: str) -> bool:
     c = QColor(cor)
     return 0.2126 * c.redF() + 0.7152 * c.greenF() + 0.0722 * c.blueF() < 0.12
+
+
+@cache
+def pixmap_de_contorno(arquivo: Path, tinta: str, lado: int, escala: float = 2.0) -> QPixmap:
+    """Ícone de traço na cor `tinta`, com o traço mais fino que o original (fica leve em 14 a 20 px)."""
+    svg = arquivo.read_text().replace("currentColor", tinta).replace('stroke-width="2"', 'stroke-width="1.75"')
+    return _renderizar(svg, lado, escala)
 
 
 @cache
@@ -117,6 +167,10 @@ def pixmap_do_icone(arquivo: Path, cor: str | None, lado: int, escala: float = 2
     tinta = tema.TEXTO if cor is None or _escura(cor) else cor
     svg = arquivo.read_text()
     svg = svg.replace("currentColor", tinta).replace("<svg ", f'<svg fill="{tinta}" ', 1) if cor else svg.replace("currentColor", tinta)
+    return _renderizar(svg, lado, escala)
+
+
+def _renderizar(svg: str, lado: int, escala: float) -> QPixmap:
     renderizador = QSvgRenderer(QByteArray(svg.encode()))
     px = QPixmap(int(lado * escala), int(lado * escala))
     px.fill(Qt.GlobalColor.transparent)

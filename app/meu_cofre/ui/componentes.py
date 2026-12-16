@@ -1,5 +1,7 @@
 """Componentes reutilizáveis da interface. A aparência vem do QSS global (ver `tema.py`)."""
 
+from pathlib import Path
+
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QPainter, QPen, QTextCharFormat
 from PySide6.QtWidgets import (
@@ -22,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from meu_cofre.lancamentos import formatar_brl
-from meu_cofre.ui import tema
+from meu_cofre.ui import logos, tema
 
 
 def _repolir(widget: QWidget) -> None:
@@ -121,16 +123,29 @@ def _espacar_letras(rotulo: QLabel, px: float) -> None:
     rotulo.setFont(fonte)
 
 
+def pintar_icone(widget: QWidget, arquivo: Path, tinta: str, lado: int, x: float | None = None) -> None:
+    """Desenha um ícone de traço centrado na altura do widget (e na largura, sem `x`)."""
+    px = logos.pixmap_de_contorno(arquivo, tinta, lado)
+    topo = (widget.height() - lado) / 2
+    esquerda = (widget.width() - lado) / 2 if x is None else x
+    pintor = QPainter(widget)
+    pintor.drawPixmap(QPointF(esquerda, topo), px)
+    pintor.end()
+
+
 class Pilula(QLabel):
     """Texto curto em pílula. Variantes: neutra, bom, atencao, ruim.
 
-    Cor nunca vai sozinha: as variantes de status ganham um ícone (▲, ✓, ! ou ▼) antes do texto.
-    "feito" é o "bom" de algo que já aconteceu (✓ cobrada).
+    Cor nunca vai sozinha: as variantes de status ganham um ícone desenhado antes do texto (✓ no bom e no feito,
+    alerta na atenção e no ruim). "feito" é o "bom" de algo que já aconteceu (cobrada). `icone` troca o da variante
+    (ex.: a seta de uma rentabilidade).
     """
 
-    ICONES = {"neutra": "", "bom": "▲ ", "feito": "✓ ", "atencao": "! ", "ruim": "▼ "}
+    ICONES = {"neutra": None, "bom": "check", "feito": "check", "atencao": "alert-circle", "ruim": "alert-triangle"}
+    CORES = {"bom": "VERDE", "feito": "VERDE", "atencao": "DOURADO", "ruim": "VERMELHO"}
+    LADO_ICONE = 14
 
-    def __init__(self, texto: str, variante: str = "neutra", parent: QWidget | None = None):
+    def __init__(self, texto: str, variante: str = "neutra", parent: QWidget | None = None, icone: str | None = None):
         super().__init__(parent)
         if variante not in self.ICONES:
             raise ValueError(f"variante desconhecida: {variante!r}")
@@ -138,15 +153,23 @@ class Pilula(QLabel):
         self.setFixedHeight(24)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-        self.definir(texto, variante)
+        self.definir(texto, variante, icone)
 
-    def definir(self, texto: str, variante: str = "neutra") -> None:
+    def definir(self, texto: str, variante: str = "neutra", icone: str | None = None) -> None:
         """Troca texto e variante (reaplica o estilo)."""
         if variante not in self.ICONES:
             raise ValueError(f"variante desconhecida: {variante!r}")
+        self._icone = (icone or self.ICONES[variante]) if variante != "neutra" else icone
         self.setProperty("variante", variante)
-        self.setText(self.ICONES[variante] + texto)
+        self.setProperty("icone", bool(self._icone))
+        self.setText(texto)
         _repolir(self)
+
+    def paintEvent(self, evento) -> None:
+        super().paintEvent(evento)
+        if self._icone:
+            cor = getattr(tema, self.CORES.get(self.property("variante"), "TEXTO_SECUNDARIO"))
+            pintar_icone(self, logos.interface(self._icone), cor, self.LADO_ICONE, x=9)
 
 
 class BarraProgresso(QWidget):
@@ -304,20 +327,24 @@ class BotaoPrimario(QPushButton):
 
 
 class BotaoMenu(QToolButton):
-    """O "⋯" de um cartão ou linha: as ações menos usadas num menu, pra não amontoar botões à vista.
+    """O botão de três pontos de um cartão ou linha: as ações menos usadas num menu, pra não amontoar botões à vista.
 
     `acao(texto, ao_clicar)` acrescenta uma ação e a devolve (QAction: `trigger()`, `setVisible`, `setEnabled`).
     """
 
-    def __init__(self, nome_acessivel: str, dica: str = "", parent: QWidget | None = None):
+    def __init__(self, nome_acessivel: str, dica: str = "", parent: QWidget | None = None, icone: str = "dots"):
         super().__init__(parent)
+        self.icone = icone
         self.setObjectName("BotaoMenu")
-        self.setText("⋯")
         self.setToolTip(dica)
         self.setAccessibleName(nome_acessivel)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.setMenu(QMenu(self))
+
+    def paintEvent(self, evento) -> None:
+        super().paintEvent(evento)
+        pintar_icone(self, logos.interface(self.icone), tema.TEXTO if self.underMouse() else tema.TEXTO_SECUNDARIO, 18)
 
     def acao(self, texto: str, ao_clicar) -> QAction:
         a = self.menu().addAction(texto)
@@ -326,6 +353,24 @@ class BotaoMenu(QToolButton):
 
     def separador(self) -> None:
         self.menu().addSeparator()
+
+
+class BotaoIcone(QPushButton):
+    """Botão só de ícone (ex.: mês anterior); `dica` vira a dica e o nome acessível."""
+
+    def __init__(self, icone: str, dica: str, nome: str = "", parent: QWidget | None = None):
+        super().__init__(parent)
+        self.icone = icone
+        if nome:
+            self.setObjectName(nome)
+        self.setToolTip(dica)
+        self.setAccessibleName(dica)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def paintEvent(self, evento) -> None:
+        super().paintEvent(evento)
+        cor = tema.TEXTO_DESABILITADO if not self.isEnabled() else tema.TEXTO if self.underMouse() else tema.TEXTO_SECUNDARIO
+        pintar_icone(self, logos.interface(self.icone), cor, 16)
 
 
 class BotaoSecundario(QPushButton):
@@ -404,11 +449,11 @@ class ItemLancamento(QFrame):
     """Linha da lista de recentes. Emite `clicado(id)` ao clicar.
 
     `valor_centavos` é positivo para entrada e negativo para saída. O número fica sempre na
-    cor do texto: quem diferencia entrada de saída é o marcador (▲ ou a inicial da categoria) e o sinal (+ / −).
+    cor do texto: quem diferencia entrada de saída é o marcador (o ícone da categoria, verde na entrada) e o sinal (+ / −).
     `parcela` (ex.: "3/6") aparece apagada logo depois da descrição, que é quem encurta.
-    `recorrente` põe um ↻ discreto antes da categoria (veio de uma assinatura ou gasto fixo).
-    `meta` é guardar/retirar dinheiro de uma meta: marcador neutro (◎) e valor sem sinal, pra não parecer gasto.
-    `transferencia` (ex.: "Inter → Caixa") é uma transferência entre contas próprias: marcador neutro (⇄), valor sem
+    `recorrente` põe um ícone de repetir discreto antes da categoria (veio de uma assinatura ou gasto fixo).
+    `meta` é guardar/retirar dinheiro de uma meta: cofrinho dourado e valor sem sinal, pra não parecer gasto.
+    `transferencia` (ex.: "Inter → Caixa") é uma transferência entre contas próprias: setas trocadas, valor sem
     sinal, e o texto no lugar de "categoria · conta".
     """
 
@@ -435,12 +480,15 @@ class ItemLancamento(QFrame):
         self.setFixedHeight(60)
 
         entrada = valor_centavos > 0
-        # saída mostra a inicial da categoria: um ▼ em toda linha não diz nada
-        marcador = QLabel("◎" if meta else "⇄" if transferencia else "▲" if entrada else (categoria[:1].upper() or "▼"))
+        tipo = "meta" if meta else "transferencia" if transferencia else "entrada" if entrada else "saida"
+        icone = logos.interface("pig-money" if meta else "arrows-exchange") if meta or transferencia else logos.icone_da_categoria(categoria)
+        tinta = {"meta": tema.DOURADO, "entrada": tema.VERDE}.get(tipo, tema.TEXTO_SECUNDARIO)
+        marcador = QLabel()
         marcador.setObjectName("ItemMarcador")
-        marcador.setProperty("tipo", "meta" if meta else "transferencia" if transferencia else "entrada" if entrada else "saida")
+        marcador.setProperty("tipo", tipo)
         marcador.setFixedSize(32, 32)
         marcador.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        marcador.setPixmap(logos.pixmap_de_contorno(icone, tinta, 18))
 
         self.descricao = RotuloElidido(descricao, "ItemDescricao")
         self.parcela = QLabel(f"({parcela})" if parcela else "")
@@ -450,13 +498,21 @@ class ItemLancamento(QFrame):
         titulo.setSpacing(6)
         titulo.addWidget(self.descricao, 1)
         titulo.addWidget(self.parcela)
-        texto = transferencia or f"{'↻ ' if recorrente else ''}{'Meta' if meta else categoria} · {conta}"
+        texto = transferencia or f"{'Meta' if meta else categoria} · {conta}"
         self.detalhe = RotuloElidido(texto, "ItemDetalhe")
+        detalhe = QHBoxLayout()
+        detalhe.setSpacing(4)
+        if recorrente:
+            self.icone_recorrente = QLabel()
+            self.icone_recorrente.setPixmap(logos.pixmap_de_contorno(logos.interface("repeat"), tema.TEXTO_APAGADO, 12))
+            self.icone_recorrente.setToolTip("Assinatura ou gasto fixo")
+            detalhe.addWidget(self.icone_recorrente)
+        detalhe.addWidget(self.detalhe, 1)
         textos = QVBoxLayout()
         textos.setSpacing(2)
         textos.addStretch(1)
         textos.addLayout(titulo)
-        textos.addWidget(self.detalhe)
+        textos.addLayout(detalhe)
         textos.addStretch(1)
 
         sinal = "" if meta or transferencia else "+" if entrada else "−"

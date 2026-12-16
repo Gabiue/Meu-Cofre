@@ -34,6 +34,7 @@ from meu_cofre import db, lancamentos, recorrentes, relatorio_automatico, relato
 from meu_cofre.lancamentos import formatar_brl, formatar_brl_inteiro, nome_com_final
 from meu_cofre.ui import logos, tema
 from meu_cofre.ui.componentes import (
+    BotaoIcone,
     BotaoMenu,
     BotaoPrimario,
     BotaoSecundario,
@@ -211,17 +212,16 @@ class JanelaPrincipal(QMainWindow):
         self.abas = Segmentado(list(ABAS.values()))
         self.abas.escolhido.connect(self._trocar_aba)
 
-        self.botao_mes_anterior = self._botao_mes("‹", "Mês anterior")
+        self.botao_mes_anterior = self._botao_mes("chevron-left", "Mês anterior")
         self.botao_mes_anterior.clicked.connect(lambda: self._mudar_mes(-1))
-        self.botao_mes_seguinte = self._botao_mes("›", "Próximo mês")
+        self.botao_mes_seguinte = self._botao_mes("chevron-right", "Próximo mês")
         self.botao_mes_seguinte.clicked.connect(lambda: self._mudar_mes(+1))
         self.rotulo_mes = QLabel()
         self.rotulo_mes.setObjectName("MesRotulo")
         self.rotulo_mes.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._navegacao_mes = (self.botao_mes_anterior, self.rotulo_mes, self.botao_mes_seguinte)
 
-        self.botao_tema = BotaoMenu("Tema", "Tema: seguir o sistema, claro ou escuro")
-        self.botao_tema.setText("◐")
+        self.botao_tema = BotaoMenu("Tema", "Tema: seguir o sistema, claro ou escuro", icone="moon")
         grupo = QActionGroup(self.botao_tema)
         self.acoes_tema = {}
         for modo, rotulo in (("sistema", "Seguir o sistema"), ("claro", "Claro"), ("escuro", "Escuro")):
@@ -237,7 +237,7 @@ class JanelaPrincipal(QMainWindow):
         self.botao_categorias.setToolTip("Criar, renomear e desativar categorias")
         self.botao_categorias.clicked.connect(self.abrir_categorias)
 
-        self.botao_novo = BotaoPrimario("+ Novo lançamento")
+        self.botao_novo = BotaoPrimario("Novo lançamento")
         self.botao_novo.setToolTip("Novo lançamento (Ctrl+N)")
         self.botao_novo.clicked.connect(self.novo_lancamento)
         return self._faixa
@@ -305,11 +305,8 @@ class JanelaPrincipal(QMainWindow):
         return self.aba_atual == "inicio" and self.seletor_painel.atual() != OPCAO_PROXIMOS
 
     @staticmethod
-    def _botao_mes(simbolo: str, dica: str) -> QPushButton:
-        botao = QPushButton(simbolo)
-        botao.setObjectName("BotaoMes")
-        botao.setToolTip(dica)
-        botao.setCursor(Qt.CursorShape.PointingHandCursor)
+    def _botao_mes(icone: str, dica: str) -> QPushButton:
+        botao = BotaoIcone(icone, dica, "BotaoMes")
         botao.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         return botao
 

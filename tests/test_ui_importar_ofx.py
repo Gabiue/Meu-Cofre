@@ -50,7 +50,7 @@ def test_previa_escolhe_a_conta_pelo_banco_e_so_grava_ao_confirmar(app, conn, tm
     assert d.carregar(falso.caixa(tmp_path / "c.ofx"))
     assert d.conta.currentText() == "Caixa"
     assert d.carregar(falso.inter(tmp_path / "i.ofx")) and d.conta.currentText() == "Inter"
-    assert d.pilula_novas.text() == "▲ 4 novas" and d.pilula_ja.text() == "0 já importadas" and d.pilula_duvidas.text() == "0 dúvidas"
+    assert d.pilula_novas.text() == "4 novas" and d.pilula_ja.text() == "0 já importadas" and d.pilula_duvidas.text() == "0 dúvidas"
     assert d.botao_importar.text() == "Importar 4" and d.marcador_saldo.isChecked()
     assert d.marcador_saldo.text() == "Acertar o saldo pelo extrato (R$ 2.304,10 em 10/10)"
     assert conn.execute("SELECT COUNT(*) FROM lancamentos").fetchone()[0] == 0
@@ -85,7 +85,7 @@ def test_duvida_com_escolha_e_conciliada(app, conn, tmp_path):
     a, b = _manual(conn, date(2026, 10, 8), 3000), _manual(conn, date(2026, 10, 10), 3000)  # dúvida no Café
     d = _dialogo(conn)
     d.carregar(falso.inter(tmp_path / "i.ofx"))
-    assert d.pilula_conciliadas.text() == "✓ 1 conciliadas" and d.pilula_duvidas.text() == "! 1 dúvidas"
+    assert d.pilula_conciliadas.text() == "1 conciliadas" and d.pilula_duvidas.text() == "1 dúvidas"
     assert d.botao_importar.text() == "Importar 4" and d.previa.a_gravar == 2  # 2 novas + 1 conciliada + a dúvida
     escolha = d.linhas_duvidas[0].escolha
     assert escolha.count() == 3 and escolha.itemText(2) == "Importar como nova"

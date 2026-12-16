@@ -232,7 +232,7 @@ class FormRV(QFrame):
         return False
 
     def mostrar_erro(self, texto: str, campo: QLineEdit | None = None) -> None:
-        self.erro.setText(f"!  {texto}")
+        self.erro.setText(texto)
         for c in (self.quantidade, self.preco, self.taxas):
             c.setProperty("erro", c is campo)
             _repolir(c)
@@ -358,7 +358,7 @@ class FormEdicao(QFrame):
         return False
 
     def mostrar_erro(self, texto: str, campo: QLineEdit | None = None) -> None:
-        self.erro.setText(f"!  {texto}")
+        self.erro.setText(texto)
         for c in (self.quantidade, self.preco, self.taxas, self.valor):
             c.setProperty("erro", c is campo)
             _repolir(c)
@@ -481,7 +481,7 @@ class HistoricoAtivo(QFrame):
         if self.form is not None:
             self.form.mostrar_erro(texto)
         else:
-            self.erro.setText(f"!  {texto}")
+            self.erro.setText(texto)
 
 
 # --- O cartão ----------------------------------------------------------------------------------------
@@ -575,7 +575,7 @@ class CartaoAcao(QFrame):
         if pct is None:
             self.pilula_resultado = Pilula("sem cotação" if p["quantidade"] else "sem posição")
         else:
-            self.pilula_resultado = Pilula(formatar_pct(pct, sinal=True), "bom" if pct > 0 else "ruim" if pct < 0 else "neutra")
+            self.pilula_resultado = Pilula(formatar_pct(pct, sinal=True), "bom" if pct > 0 else "ruim" if pct < 0 else "neutra", icone="trending-up" if pct > 0 else "trending-down" if pct < 0 else None)
         self.apoio_resultado = _rotulo(f"lucro nas vendas: {brl_com_sinal(p['realizado'])}" if p["realizado"] else "", "ItemDetalhe")
         self.apoio_resultado.setVisible(bool(p["realizado"]))
         self.proventos = _rotulo(formatar_brl(p["proventos_12m"]) if p["proventos_12m"] else "—", "AtivoValor")

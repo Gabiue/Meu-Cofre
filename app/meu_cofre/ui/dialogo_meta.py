@@ -378,7 +378,7 @@ class DialogoMeta(QDialog):
                 return
         png = preparar_foto(caminho)
         if png is None:
-            self.erro_foto.setText("!  Não deu pra abrir essa imagem.")
+            self.erro_foto.setText("Não deu pra abrir essa imagem.")
             return
         self.erro_foto.setText("")
         self._foto, self._foto_alterada = png, True
@@ -521,7 +521,7 @@ class DialogoMeta(QDialog):
 
     # --- Erros inline --------------------------------------------------------------------
     def _mostrar_erro(self, rotulo: QLabel, campo: QLineEdit | None, texto: str) -> None:
-        rotulo.setText(f"!  {texto}")
+        rotulo.setText(texto)
         if campo is not None:
             campo.setProperty("erro", True)
             _repolir(campo)

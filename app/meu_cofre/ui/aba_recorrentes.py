@@ -33,12 +33,12 @@ from meu_cofre.relatorios import top_com_outros
 from meu_cofre.lancamentos import METODOS, formatar_brl, formatar_brl_inteiro
 from meu_cofre.ui import logos, tema
 from meu_cofre.ui.componentes import (
+    BlocoResposta,
     BotaoMenu,
     BotaoPrimario,
     BotaoSecundario,
     Marcador,
     Cartao,
-    GradeResponsiva,
     NumeroDestaque,
     Pilula,
     RotuloElidido,
@@ -344,8 +344,8 @@ class AbaRecorrentes(QScrollArea):
         self.recarregar()
 
     # --- Montagem --------------------------------------------------------------------
-    def _montar_numeros(self) -> GradeResponsiva:
-        self._mensal = NumeroDestaque("Gasto mensal", "", "", destaque=True)
+    def _montar_numeros(self) -> BlocoResposta:
+        self._mensal = NumeroDestaque("Gasto mensal", "", "")
         self._anual = NumeroDestaque("Gasto anual", "", "")
         self.botao_simular = QPushButton("E se eu cancelasse?")
         self.botao_simular.setObjectName("BotaoLink")
@@ -355,12 +355,7 @@ class AbaRecorrentes(QScrollArea):
         self._anual.adicionar(self.botao_simular)
         self._proximo = NumeroDestaque("Próximo pagamento", "", "")
         self._ativas = NumeroDestaque("Ativas", "", "")
-        grade = GradeResponsiva(largura_minima_item=220, espaco=3 * tema.ESPACO, colunas_permitidas=(4, 2, 1))
-        for numero in (self._mensal, self._anual, self._proximo, self._ativas):
-            cartao = Cartao()
-            cartao.corpo.addWidget(numero)
-            grade.adicionar(cartao)
-        return grade
+        return BlocoResposta(self._mensal, [self._anual, self._proximo, self._ativas], largura_minima_apoio=220)
 
     def _montar_proximos(self) -> Cartao:
         self._cartao_proximos = Cartao("Próximos pagamentos")

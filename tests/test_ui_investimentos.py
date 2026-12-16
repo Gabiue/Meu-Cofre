@@ -204,7 +204,7 @@ def test_numeros_do_topo(app, conn):
     assert aba._rendimento.valor.text().startswith("+R$ ") and aba._rendimento.apoio.text().endswith("sobre o aplicado")
     assert not aba._pilula_cdi.isHidden() and aba._pilula_cdi.text().endswith(f"{r.pct_cdi:.0f}% do CDI")
     assert aba._previsao.valor.text() == lanc.formatar_brl(r.previsao["total"])
-    assert aba._previsao.valor.property("destaque") is True  # dourado
+    assert aba._patrimonio.valor.property("heroi") is True and aba._previsao.valor.property("destaque") is False  # a resposta da aba é o patrimônio
     assert "hoje" in aba._previsao.apoio.text() and "de rendimento" in aba._previsao.apoio.text()
     assert aba.selo.text().startswith("taxas do Banco Central de 29/10")
 

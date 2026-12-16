@@ -34,13 +34,13 @@ from meu_cofre import db, lancamentos, recorrentes, relatorio_automatico, relato
 from meu_cofre.lancamentos import formatar_brl, formatar_brl_inteiro, nome_com_final
 from meu_cofre.ui import logos, tema
 from meu_cofre.ui.componentes import (
+    BlocoResposta,
     BotaoIcone,
     BotaoMenu,
     BotaoPrimario,
     BotaoSecundario,
     Cartao,
     ItemLancamento,
-    GradeResponsiva,
     NumeroDestaque,
     Pilula,
     Segmentado,
@@ -326,31 +326,23 @@ class JanelaPrincipal(QMainWindow):
         self.botao_relatorio.setCursor(Qt.CursorShape.PointingHandCursor)
         self.botao_relatorio.setToolTip("Relatório do mês pra levar a uma IA (Ctrl+R)")
         self.botao_relatorio.clicked.connect(lambda: self.abrir_relatorio())
-        cartao = Cartao("Resumo", acao=self.botao_relatorio)
         self.pilula_relatorio = PilulaClicavel("", "neutra")
         self.pilula_relatorio.setToolTip("O relatório do mês passado foi salvo em relatorios/ ao lado do banco: clique pra abrir")
         self.pilula_relatorio.clicada.connect(lambda: self.abrir_relatorio())
         self.pilula_relatorio.setVisible(False)
-        cartao.corpo.addWidget(self.pilula_relatorio, 0, Qt.AlignmentFlag.AlignLeft)
+        acao = QWidget()  # o aviso de relatório pronto fica junto do link, não em cima do número da tela
+        linha_acao = QHBoxLayout(acao)
+        linha_acao.setContentsMargins(0, 0, 0, 0)
+        linha_acao.setSpacing(2 * tema.ESPACO)
+        linha_acao.addWidget(self.pilula_relatorio)
+        linha_acao.addWidget(self.botao_relatorio)
         self._em_conta = NumeroDestaque("Em conta", "", "Saldo de hoje nas contas e na carteira")
         self._devo = NumeroDestaque("Devo", "", "Cartão em aberto, com parcelas futuras")
         self._gastei = NumeroDestaque("Gastei no mês", "", "")
         self._livre = NumeroDestaque("Livre até o fim do mês", "", "Depois do cartão e do que ainda vai sair", destaque=True)
-        self._livre.valor.setProperty("heroi", True)  # a resposta da tela: vem primeiro e maior que os outros
         self._pilula_livre = Pilula("", "neutra")
         self._livre.adicionar(self._pilula_livre)
-        cartao.corpo.addWidget(self._livre)
-        linha = QFrame()
-        linha.setObjectName("Separador")
-        linha.setFixedHeight(1)
-        cartao.corpo.addSpacing(tema.ESPACO)
-        cartao.corpo.addWidget(linha)
-        cartao.corpo.addSpacing(tema.ESPACO)
-        grade = GradeResponsiva(largura_minima_item=185, espaco=3 * tema.ESPACO, colunas_permitidas=(3, 1))
-        for numero in (self._em_conta, self._gastei, self._devo):
-            grade.adicionar(numero)
-        cartao.corpo.addWidget(grade)
-        return cartao
+        return BlocoResposta(self._livre, [self._em_conta, self._gastei, self._devo], "Resumo", acao)
 
     def _montar_recentes(self) -> Cartao:
         self.seletor_recentes = Segmentado(list(OPCOES_RECENTES))
@@ -360,8 +352,18 @@ class JanelaPrincipal(QMainWindow):
         self.pilula_a_categorizar = PilulaClicavel("", "atencao")
         self.pilula_a_categorizar.setToolTip("Lançamentos sem categoria: clique pra categorizar")
         self.pilula_a_categorizar.clicada.connect(self.abrir_a_categorizar)
-        self.pilula_a_categorizar.setVisible(False)
-        cartao.corpo.addWidget(self.pilula_a_categorizar, 0, Qt.AlignmentFlag.AlignLeft)
+        self.botao_a_categorizar = BotaoSecundario("Categorizar")
+        self.botao_a_categorizar.setProperty("compacto", True)
+        self.botao_a_categorizar.clicked.connect(self.abrir_a_categorizar)
+        self._aviso_a_categorizar = QWidget()  # a tarefa que se repete: a pílula diz quantos, o botão resolve
+        aviso = QHBoxLayout(self._aviso_a_categorizar)
+        aviso.setContentsMargins(0, 0, 0, tema.ESPACO)
+        aviso.setSpacing(tema.ESPACO)
+        aviso.addWidget(self.pilula_a_categorizar)
+        aviso.addWidget(self.botao_a_categorizar)
+        aviso.addStretch(1)
+        self._aviso_a_categorizar.setVisible(False)
+        cartao.corpo.addWidget(self._aviso_a_categorizar)
         self._lista = QVBoxLayout()
         self._lista.setSpacing(2)
         cartao.corpo.addLayout(self._lista)
@@ -455,7 +457,7 @@ class JanelaPrincipal(QMainWindow):
             self._lista.addWidget(item)
         n_pendentes = len(lancamentos.pendentes(self.conn))
         self.pilula_a_categorizar.definir(f"{n_pendentes} a categorizar", "atencao")
-        self.pilula_a_categorizar.setVisible(n_pendentes > 0)
+        self._aviso_a_categorizar.setVisible(n_pendentes > 0)
         self._vazio_recentes.definir(VAZIO_RECENTES[filtro], "Ctrl+N pra lançar")
         self._vazio_recentes.setVisible(df.empty)
 

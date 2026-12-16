@@ -570,7 +570,7 @@ class AbaInvestimentos(QScrollArea):
         return self._cartao_grafico
 
     def _montar_composicao(self) -> Cartao:
-        self._cartao_composicao = Cartao("Composição da carteira", "Por tipo, pelo valor de hoje")
+        self._cartao_composicao = Cartao("Composição da carteira")
         self.composicao = PainelRosca("total", largura_lado_a_lado=LARGURA_ROSCA_LADO_A_LADO)
         self.composicao.setMinimumHeight(260)
         self._cartao_composicao.corpo.addWidget(self.composicao, 1)

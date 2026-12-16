@@ -456,7 +456,7 @@ def test_painel_proximos_barras_e_tooltip(app, conn):
     # os botões de mês não valem pra essa opção
     assert not j.rotulo_mes.isVisibleTo(j) and not j.botao_mes_anterior.isVisibleTo(j)
     j.seletor_painel.clicar(OPCAO_FLUXO)
-    assert j.rotulo_mes.isVisibleTo(j) and j._cartao_painel.subtitulo.text() == "Outubro de 2026"
+    assert j.rotulo_mes.isVisibleTo(j) and j.rotulo_mes.text() == "Outubro de 2026" and j._cartao_painel.subtitulo.isHidden()
 
 
 def test_graficos_antigos_continuam_inteiros(app, conn):

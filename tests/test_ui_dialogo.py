@@ -396,7 +396,7 @@ def janela(app, conn):
 
 
 def _itens(j):
-    return [j._lista.itemAt(i).widget() for i in range(j._lista.count())]
+    return j.itens_recentes()
 
 
 def test_botao_e_atalho_abrem_o_dialogo(janela):

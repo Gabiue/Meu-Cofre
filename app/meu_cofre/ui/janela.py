@@ -313,7 +313,7 @@ class JanelaPrincipal(QMainWindow):
     def _montar_painel(self) -> Cartao:
         self.seletor_painel = Segmentado(OPCOES_PAINEL)
         self.seletor_painel.escolhido.connect(self._trocar_painel)
-        cartao = Cartao("Painel", nome_do_mes(*self._mes), acao=self.seletor_painel)
+        cartao = Cartao("Painel", acao=self.seletor_painel)
         cartao.setMinimumHeight(380)
         self._painel_grafico = PainelGraficos()
         cartao.corpo.addWidget(self._painel_grafico, 1)
@@ -355,7 +355,7 @@ class JanelaPrincipal(QMainWindow):
     def _montar_recentes(self) -> Cartao:
         self.seletor_recentes = Segmentado(list(OPCOES_RECENTES))
         self.seletor_recentes.escolhido.connect(lambda _opcao: self._carregar_recentes())
-        cartao = Cartao("Recentes", "Últimos 10 lançamentos", acao=self.seletor_recentes)
+        cartao = Cartao("Recentes", acao=self.seletor_recentes)
         cartao.setMinimumWidth(360)
         self.pilula_a_categorizar = PilulaClicavel("", "atencao")
         self.pilula_a_categorizar.setToolTip("Lançamentos sem categoria: clique pra categorizar")
@@ -423,7 +423,15 @@ class JanelaPrincipal(QMainWindow):
         filtro = OPCOES_RECENTES[self.seletor_recentes.atual()]
         hoje = self._hoje()
         df = lancamentos.recentes(self.conn, hoje, 10, filtro)
+        dia_anterior = None
         for linha in df.itertuples():
+            dia = _data_curta(linha.data.date(), hoje)
+            if dia != dia_anterior:  # agrupados por dia: a data sai do fim de cada linha e vira um cabeçalho
+                cabecalho = QLabel(dia[:1].upper() + dia[1:])
+                cabecalho.setObjectName("GrupoNome")
+                cabecalho.setContentsMargins(8, 0 if dia_anterior is None else 10, 0, 2)
+                self._lista.addWidget(cabecalho)
+                dia_anterior = dia
             parcela = ""
             if not pd.isna(linha.parcela_total):
                 parcela = f"{int(linha.parcela_atual)}/{int(linha.parcela_total)}"
@@ -432,7 +440,7 @@ class JanelaPrincipal(QMainWindow):
                 linha.descricao,
                 "A categorizar" if pd.isna(linha.categoria) else linha.categoria,  # NaN do pandas é truthy
                 nome_com_final(linha.conta, linha.conta_final),
-                _data_curta(linha.data.date(), hoje),
+                "",
                 int(linha.valor_centavos),
                 parcela,
                 recorrente=not pd.isna(linha.recorrente_id),
@@ -451,6 +459,11 @@ class JanelaPrincipal(QMainWindow):
         self._vazio_recentes.definir(VAZIO_RECENTES[filtro], "Ctrl+N pra lançar")
         self._vazio_recentes.setVisible(df.empty)
 
+    def itens_recentes(self) -> list[ItemLancamento]:
+        """As linhas da lista de recentes, sem os cabeçalhos de dia (testes)."""
+        widgets = (self._lista.itemAt(i).widget() for i in range(self._lista.count()))
+        return [w for w in widgets if isinstance(w, ItemLancamento)]
+
     def _carregar_painel(self) -> None:
         ano, mes = self._mes
         hoje = self._hoje()
@@ -464,10 +477,10 @@ class JanelaPrincipal(QMainWindow):
         self.botao_mes_seguinte.setEnabled(not mes_atual)
 
     def _atualizar_subtitulo_painel(self) -> None:
-        if self.seletor_painel.atual() == OPCAO_PROXIMOS:
-            self._cartao_painel.subtitulo.setText(f"Próximos {MESES_PROXIMOS} meses · o que já está garantido")
-        else:
-            self._cartao_painel.subtitulo.setText(nome_do_mes(*self._mes))
+        """Só nos próximos meses: no mês, o mês já está no cabeçalho."""
+        proximos = self.seletor_painel.atual() == OPCAO_PROXIMOS
+        self._cartao_painel.subtitulo.setText(f"Próximos {MESES_PROXIMOS} meses, só o que já está garantido" if proximos else "")
+        self._cartao_painel.subtitulo.setVisible(proximos)
 
     def _atualizar_navegacao_mes(self) -> None:
         self._reorganizar_cabecalho()

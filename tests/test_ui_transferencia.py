@@ -131,7 +131,7 @@ def test_lancamento_comum_nao_vira_transferencia(app, conn):
 def test_recentes_mostram_a_transferencia_uma_vez(app, conn):
     _transferencia(conn, 25_000)
     j = JanelaPrincipal(conn, hoje=HOJE)
-    itens = [j._lista.itemAt(i).widget() for i in range(j._lista.count())]
+    itens = j.itens_recentes()
     assert len(itens) == 1
     (item,) = itens
     assert item.detalhe.texto() == "Inter → Carteira" and item.valor.text() == "R$ 250,00"

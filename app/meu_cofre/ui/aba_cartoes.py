@@ -682,7 +682,7 @@ class AbaCartoes(QScrollArea):
         return self._cartao_rosca
 
     def _montar_lista(self) -> Cartao:
-        self._cartao_lista = Cartao("Faturas", "Toque numa fatura pra ver as compras")
+        self._cartao_lista = Cartao("Faturas")
         self._lista = QVBoxLayout()
         self._lista.setSpacing(tema.ESPACO)
         self._cartao_lista.corpo.addLayout(self._lista)

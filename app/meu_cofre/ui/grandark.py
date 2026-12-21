@@ -1,16 +1,21 @@
-"""Elementos do tema opcional Grandark. A ilustração fica fixa enquanto a coluna financeira rola."""
+"""Navegação e gráfico do tema opcional Grandark."""
 
-from pathlib import Path
+from math import exp, sin
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QToolTip, QVBoxLayout, QWidget
+from PySide6.QtGui import QBrush, QColor, QIcon, QLinearGradient, QPainter, QPen
+from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QToolTip, QWidget
 
 from meu_cofre.lancamentos import formatar_brl
 from meu_cofre.relatorios import ResumoMes
 from meu_cofre.ui import logos, tema
-from meu_cofre.ui.componentes import BotaoIcone, BotaoMenu
+from meu_cofre.ui.componentes import BotaoIcone, BotaoMenu, NumeroDestaque
 from meu_cofre.ui.graficos import MESES_CURTOS, brl_curto, ticks_bonitos
+
+
+def margem_lateral(largura: int) -> int:
+    """Mantém o cabeçalho e os dados no mesmo eixo, inclusive em monitores ultralargos."""
+    return max(24, min(84, largura // 25), (largura - 1540) // 2)
 
 
 def icone(nome: str, cor: str) -> QIcon:
@@ -24,19 +29,22 @@ class BarraGrandark(QWidget):
 
     def __init__(self, abas: dict[str, str]):
         super().__init__()
-        coluna = QVBoxLayout(self)
-        coluna.setContentsMargins(22, 16, 22, 4)
+        self.linha = QHBoxLayout(self)
+        self.linha.setContentsMargins(24, 18, 24, 4)
+        self.linha.setSpacing(8)
+        simbolo = QLabel()
+        simbolo.setPixmap(logos.pixmap_de_contorno(logos.interface("grandark"), tema.LIMAO, 20))
+        self.linha.addWidget(simbolo)
+        marca = QLabel("meu-cofre")
+        marca.setObjectName("MarcaGrandark")
+        self.linha.addWidget(marca)
+        self.linha.addStretch()
         barra = QFrame()
         barra.setObjectName("BarraGrandark")
-        coluna.addWidget(barra)
+        self.linha.addWidget(barra)
         linha = QHBoxLayout(barra)
-        linha.setContentsMargins(16, 5, 12, 5)
-        linha.setSpacing(8)
-        simbolo = QLabel()
-        simbolo.setPixmap(logos.pixmap_de_contorno(logos.interface("grandark"), tema.LIMAO, 22))
-        linha.addWidget(simbolo)
-        linha.addWidget(QLabel("meu-cofre"))
-        linha.addStretch()
+        linha.setContentsMargins(4, 4, 4, 4)
+        linha.setSpacing(3)
         self.grupo = QButtonGroup(self)
         self.botoes = {}
         icones = ("home", "repeat", "credit-card", "target", "chart-line")
@@ -52,18 +60,18 @@ class BarraGrandark(QWidget):
             simbolo_aba = icone(desenho, tema.GRANDARK["TEXTO"])
             simbolo_aba.addPixmap(logos.pixmap_de_contorno(logos.interface(desenho), tema.LIMAO, 19),
                                   QIcon.Mode.Normal, QIcon.State.On)
-            botao.setIconSize(QSize(19, 19))
+            botao.setIconSize(QSize(17, 17))
             botao.setIcon(simbolo_aba)
             linha.addWidget(botao)
-        linha.addStretch()
-        self.olho = BotaoIcone("eye", "Ocultar dados do Início")
+        self.linha.addStretch()
+        self.olho = BotaoIcone("eye", "Ocultar dados do Início", "AcaoGrandark")
         self.olho.setCheckable(True)
         self.olho.toggled.connect(self._trocar_olho)
-        linha.addWidget(self.olho)
-        self.novo = BotaoIcone("plus", "Novo lançamento (Ctrl+N)")
-        linha.addWidget(self.novo)
+        self.linha.addWidget(self.olho)
+        self.novo = BotaoIcone("plus", "Novo lançamento (Ctrl+N)", "AcaoGrandark")
+        self.linha.addWidget(self.novo)
         self.ajustes = BotaoMenu("Ajustes", "Contas, categorias, relatório e tema", icone="settings")
-        linha.addWidget(self.ajustes)
+        self.linha.addWidget(self.ajustes)
 
     def _trocar_olho(self, oculto: bool) -> None:
         self.olho.icone = "eye-off" if oculto else "eye"
@@ -72,39 +80,65 @@ class BarraGrandark(QWidget):
         self.olho.setAccessibleName(dica)
 
     def atualizar(self, aba: str, largura: int) -> None:
+        margem = margem_lateral(largura)
+        self.linha.setContentsMargins(margem, 20, margem, 6)
         self.botoes[aba].setChecked(True)
         self.olho.setVisible(aba == "inicio")
         self.novo.setVisible(aba != "inicio")
         for botao in self.botoes.values():
             nome = botao.accessibleName().split("/")[0]
-            botao.setText(" " + nome if largura >= 990 else "")
+            botao.setText(" " + nome if largura >= 960 else "")
 
 
-class ArteGrandark(QWidget):
-    """Mantém a proporção da arte e suaviza o encontro com o fundo em janelas altas ou largas."""
+class SaldoInicio(NumeroDestaque):
+    """O detalhe decorativo só ocupa o espaço livre à direita do texto e nunca alarga a coluna."""
 
-    imagem = None
+    paisagem = False
+
+    def largura_paisagem(self) -> int:
+        if not self.paisagem or tema.modo_atual != "grandark":
+            return 0
+        espaco = self.width() - self.valor.sizeHint().width() - 32
+        largura = min(espaco, int(self.width() * 0.52), 460)
+        return largura if largura >= 180 else 0
 
     def paintEvent(self, evento) -> None:
-        if self.imagem is None:
-            self.imagem = QPixmap(str(Path(__file__).with_name("grandark.png")))
-        if self.imagem.isNull():
+        super().paintEvent(evento)
+        largura = self.largura_paisagem()
+        if not largura:
             return
+
         p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        w, h = self.width(), self.height()
-        largura = min(w * 1.08, h * 0.97)
-        altura = largura * self.imagem.height() / self.imagem.width()
-        y = (h - altura) * (0.15 if altura > h else 0.5)
-        p.drawPixmap(QRectF(0, y, largura, altura), self.imagem, QRectF(self.imagem.rect()))
-        transparente = QColor(tema.FUNDO)
-        transparente.setAlpha(0)
-        for x1, y1, x2, y2 in ((min(w, largura) * 0.84, 0, min(w, largura), 0), (0, y + altura * 0.84, 0, y + altura),
-                               (0, y + 0.05 * altura, 0, y)):
-            fundo = QLinearGradient(x1, y1, x2, y2)
-            fundo.setColorAt(0, transparente)
-            fundo.setColorAt(1, QColor(tema.FUNDO))
-            p.fillRect(self.rect(), fundo)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.translate(self.width() - largura, (self.height() - 120) / 2)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(tema.LIMAO))
+        p.drawEllipse(QPointF(largura * 0.63, 26), 9, 9)
+        p.setBrush(QColor(tema.FUNDO))
+        p.drawEllipse(QPointF(largura * 0.64, 23), 8, 8)
+        for x, y in ((0.19, 43), (0.48, 19), (0.79, 30), (0.85, 16), (0.51, 39)):
+            p.setBrush(QColor(tema.TEXTO_APAGADO))
+            p.drawEllipse(QPointF(largura * x, y), 0.85, 0.85)
+
+        # Curvas de nível. O traço se dissolve nas duas bordas e nas linhas da frente.
+        for i in range(20):
+            t = i / 19
+            tinta = QColor(tema.MENTA)
+            tinta.setAlphaF(0.45 * (1 - t) ** 0.75)
+            gradiente = QLinearGradient(0, 0, largura, 0)
+            gradiente.setColorAt(0, Qt.GlobalColor.transparent)
+            gradiente.setColorAt(0.32, tinta)
+            gradiente.setColorAt(0.75, tinta)
+            gradiente.setColorAt(1, Qt.GlobalColor.transparent)
+            p.setPen(QPen(QBrush(gradiente), 0.85))
+            pontos = []
+            for passo in range(121):
+                x = passo / 120
+                pico = 37 * exp(-((x - 0.38 - 0.28 * t) / 0.15) ** 2)
+                serra = 25 * exp(-((x - 0.81 + 0.14 * t) / 0.19) ** 2)
+                y = 79 + 36 * t - (pico + serra + 4 * sin(17 * x - 5 * t)) * (1 - 0.66 * t)
+                pontos.append(QPointF(x * largura, y))
+            p.drawPolyline(pontos)
         p.end()
 
 
@@ -112,12 +146,12 @@ class LegendaFluxo(QWidget):
     def __init__(self):
         super().__init__()
         self.setFixedSize(214, 32)
-        self.setAccessibleName("Entradas em amarelo e saídas em cinza")
+        self.setAccessibleName("Entradas em verde-menta e saídas em amarelo")
 
     def paintEvent(self, evento) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        for x, texto, cor in ((2, "Entradas", tema.LIMAO), (120, "Saídas", tema.TEXTO_SECUNDARIO)):
+        for x, texto, cor in ((2, "Entradas", tema.MENTA), (120, "Saídas", tema.LIMAO)):
             p.setPen(QPen(QColor(cor), 2))
             p.setBrush(QColor(cor))
             p.drawLine(x, 16, x + 25, 16)
@@ -182,7 +216,7 @@ class FluxoAcumulado(QWidget):
         p.setFont(fonte)
         plano = self._plano()
         maximo = max(self.dias[-1].entradas, self.dias[-1].saidas)
-        ticks = ticks_bonitos(0, max(5, maximo), 6)
+        ticks = ticks_bonitos(0, max(5, maximo), 5)
         n = len(self.dias)
 
         def x(i):
@@ -205,14 +239,13 @@ class FluxoAcumulado(QWidget):
             pos = x(self.indice)
             p.setPen(QColor(tema.TEXTO_APAGADO))
             p.drawLine(QPointF(pos, plano.top()), QPointF(pos, plano.bottom()))
-        for campo, cor in (("entradas", tema.LIMAO), ("saidas", tema.TEXTO_SECUNDARIO)):
+        for campo, cor in (("entradas", tema.MENTA), ("saidas", tema.LIMAO)):
             pontos = [QPointF(x(i), y(getattr(dia, campo))) for i, dia in enumerate(self.dias)]
             p.setPen(QPen(QColor(cor), 2))
             if n > 1:
                 p.drawPolyline(pontos)
             p.setBrush(QColor(cor))
-            for i in marcas:
-                p.drawEllipse(pontos[i], 2.5, 2.5)
+            p.drawEllipse(pontos[-1], 2.8, 2.8)
             if self.indice is not None:
                 p.drawEllipse(pontos[self.indice], 4, 4)
         p.end()

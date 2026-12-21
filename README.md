@@ -46,8 +46,9 @@ Os prints abaixo usam dados de demonstração gerados por `scripts/dados_demo.py
 - Planilha de movimentações da Área do Investidor da B3 (Investimentos > Importar da B3), também com prévia.
 
 **Temas.** No ícone de lua do cabeçalho, escolha Seguir o sistema, Claro, Escuro ou Grandark. A escolha fica salva.
-O Grandark reúne o resumo atual, o fluxo acumulado do mês selecionado e os lançamentos recentes em uma coluna. A arte
-lateral dá lugar aos dados em janelas estreitas. Use o olho para ocultar o Início, os três pontos para trocar de
+O Grandark usa grafite, amarelo e verde-menta. O resumo e o fluxo acumulado ficam ao lado dos lançamentos
+recentes em telas largas e em uma coluna em janelas menores. Em **Ajustes → Paisagem no Início**, escolha entre
+o fundo liso e o detalhe de linhas ao lado do saldo. Use o olho para ocultar o Início, os três pontos para trocar de
 gráfico e a engrenagem para abrir Contas, Categorias, Relatório ou mudar de tema.
 
 **Atalhos.** `Ctrl+N` novo lançamento, `Ctrl+1` a `Ctrl+5` trocam de aba, `Enter` salva e `Esc` cancela no diálogo, `Ctrl+Enter` salva e lança outro.

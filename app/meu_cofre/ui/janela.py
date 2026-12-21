@@ -55,7 +55,7 @@ from meu_cofre.ui.dialogo_categorias import DialogoCategorias
 from meu_cofre.ui.dialogo_contas import DialogoContas
 from meu_cofre.ui.dialogo_lancamento import DialogoLancamento
 from meu_cofre.ui.dialogo_relatorio import DialogoRelatorio
-from meu_cofre.ui.grandark import ArteGrandark, BarraGrandark, FluxoAcumulado, LegendaFluxo, icone
+from meu_cofre.ui.grandark import BarraGrandark, FluxoAcumulado, LegendaFluxo, SaldoInicio, icone, margem_lateral
 from meu_cofre.ui.graficos import (
     MESES_CURTOS,
     OPCAO_FLUXO,
@@ -167,7 +167,6 @@ class JanelaPrincipal(QMainWindow):
         ajustes.separador()
         ajustes.menu().addMenu("Tema").addActions(list(self.acoes_tema.values()))
 
-
         self._conteudo = QWidget()
         self._conteudo.setObjectName("Conteudo")
         self._grade = QGridLayout(self._conteudo)
@@ -177,6 +176,10 @@ class JanelaPrincipal(QMainWindow):
 
         self._cartao_painel = self._montar_painel()
         self._cartao_resumo = self._montar_resumo()
+        self.acao_paisagem = ajustes.acao("Paisagem no Início", self._alternar_paisagem)
+        self.acao_paisagem.setCheckable(True)
+        self._livre.paisagem = db.ler_preferencia(self.conn, "paisagem_grandark", "1") == "1"
+        self.acao_paisagem.setChecked(self._livre.paisagem)
         self._cartao_recentes = self._montar_recentes()
 
         rolagem = QScrollArea()
@@ -197,21 +200,14 @@ class JanelaPrincipal(QMainWindow):
         self.aba_investimentos.ver_metas.connect(lambda: self.mostrar_aba("metas"))
         self.aba_investimentos.cotacoes_alteradas.connect(self._cotacoes_alteradas)
         self._paginas = QStackedWidget()
-        inicio = QWidget()
-        inicio.setObjectName("InicioGrandark")
-        linha = QHBoxLayout(inicio)
-        linha.setContentsMargins(0, 0, 0, 0)
-        linha.setSpacing(0)
-        self.arte = ArteGrandark()
-        linha.addWidget(self.arte)
         self._dados = QStackedWidget()
+        self._dados.setObjectName("InicioGrandark")
         self._dados.addWidget(rolagem)
         oculto = QLabel("Dados ocultos")
         oculto.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._dados.addWidget(oculto)
         self.barra_grandark.olho.toggled.connect(lambda ocultar: self._dados.setCurrentIndex(int(ocultar)))
-        linha.addWidget(self._dados, 1)
-        self._paginas.addWidget(inicio)
+        self._paginas.addWidget(self._dados)
         self._acoes_inicio = QWidget(self._conteudo)
         self._linha_acoes = QHBoxLayout(self._acoes_inicio)
         self._linha_acoes.setContentsMargins(0, 0, 0, 0)
@@ -384,7 +380,7 @@ class JanelaPrincipal(QMainWindow):
         self._em_conta = NumeroDestaque("Em conta", "", "Saldo de hoje nas contas e na carteira")
         self._devo = NumeroDestaque("Devo", "", "Cartão em aberto, com parcelas futuras")
         self._gastei = NumeroDestaque("Gastei no mês", "", "")
-        self._livre = NumeroDestaque("Livre até o fim do mês", "", "Depois do cartão e do que ainda vai sair", destaque=True)
+        self._livre = SaldoInicio("Livre até o fim do mês", "", "Depois do cartão e do que ainda vai sair", destaque=True)
         self._pilula_livre = Pilula("", "neutra")
         self._livre.setObjectName("Livre")
         self._livre.adicionar(self._pilula_livre)
@@ -398,12 +394,12 @@ class JanelaPrincipal(QMainWindow):
         linha.setContentsMargins(0, 0, 0, 0)
         self._pendentes = BotaoSecundario("")
         self._pendentes.setProperty("compacto", True)
+        self._pendentes.setProperty("pendencias", True)
         self._pendentes.clicked.connect(self.abrir_a_categorizar)
         self._pendentes.hide()
         linha.addWidget(self._pendentes)
         linha.addWidget(self.seletor_recentes)
         cartao = Cartao("Recentes", acao=acoes)
-        cartao.setProperty("divisoria", True)
         cartao.setMinimumWidth(360)
         self.pilula_a_categorizar = PilulaClicavel("", "atencao")
         self.pilula_a_categorizar.setToolTip("Lançamentos sem categoria: clique pra categorizar")
@@ -476,9 +472,6 @@ class JanelaPrincipal(QMainWindow):
         for numero in (self._livre, self._em_conta, self._gastei, self._devo):
             numero.apoio.setVisible(not grandark and bool(numero.apoio.text()))
             numero.setToolTip(numero.apoio.text() if grandark else "")
-        self._pilula_livre.setVisible(not grandark or livre < 0)
-        if grandark and livre >= 0:
-            self._livre.setToolTip(f"{self._livre.apoio.text()} · {self._pilula_livre.text()}")
 
     def _carregar_recentes(self) -> None:
         """Refaz a lista conforme o filtro Todos / Entradas / Saídas."""
@@ -629,6 +622,11 @@ class JanelaPrincipal(QMainWindow):
         dialogo.open()
         return dialogo
 
+    def _alternar_paisagem(self, visivel: bool) -> None:
+        db.gravar_preferencia(self.conn, "paisagem_grandark", "1" if visivel else "0")
+        self._livre.paisagem = visivel
+        self._livre.update()
+
     def escolher_tema(self, modo: str) -> None:
         """Grava o tema e troca na hora: o QSS e a paleta mudam, e recarregar refaz gráficos e ícones na cor nova."""
         db.gravar_preferencia(self.conn, "tema", modo)
@@ -719,11 +717,11 @@ class JanelaPrincipal(QMainWindow):
             self._linha_acoes.addWidget(self.botao_novo)
         self._reorganizar_cabecalho()
         self.botao_novo.show()
-        self._cartao_resumo.grade.definir_largura_minima(157 if ativo else 185)
+        self._cartao_resumo.grade.definir_largura_minima(148 if ativo else 185)
         for cartao in (self._cartao_resumo, self._cartao_painel, self._cartao_recentes):
             p = tema.PADDING_CARTAO
             if ativo:
-                cartao.layout().setContentsMargins(0, 0 if cartao is self._cartao_resumo else 16, 0, 0)
+                cartao.layout().setContentsMargins(0, 20 if cartao is self._cartao_painel else 0, 0, 0)
             else:
                 cartao.layout().setContentsMargins(p, p, p, p)
             cartao.layout().setSpacing(8 if ativo else 16)
@@ -734,16 +732,17 @@ class JanelaPrincipal(QMainWindow):
         """2 colunas (resumo+painel | recentes) ou 1 coluna (resumo, painel, recentes). O resumo vem primeiro: é a resposta."""
         grandark = tema.modo_atual == "grandark"
         largura = self.width()
-        arte = grandark and largura >= 940
-        self.arte.setVisible(arte)
-        if arte:
-            self.arte.setFixedWidth(min(round(largura * 0.46), largura - 686))
         if grandark:
-            duas_colunas = False
-            self._grade.setContentsMargins(18 if arte else 24, 24, max(24, largura // 30), 24)
-            self.fluxo_acumulado.setFixedHeight(max(155, min(300, round(self.height() * 0.21))))
+            margem = margem_lateral(largura)
+            espaco = min(76, largura // 23)
+            duas_colunas = largura - 2 * margem - espaco >= 1040
+            self._grade.setContentsMargins(margem, min(52, self.height() // 22), margem, 32)
+            self._grade.setHorizontalSpacing(espaco)
+            self._grade.setVerticalSpacing(30 if duas_colunas else 22)
+            self.fluxo_acumulado.setFixedHeight(max(175, min(340, round(self.height() * 0.29))))
         else:
             self._grade.setContentsMargins(24, 24, 24, 24)
+            self._grade.setSpacing(24)
         if duas_colunas == self._duas_colunas:
             return
         self._duas_colunas = duas_colunas
@@ -756,12 +755,18 @@ class JanelaPrincipal(QMainWindow):
             self._grade.setColumnStretch(i, 0)
 
         if grandark:
-            self._grade.addWidget(self._acoes_inicio, 0, 0)
+            self._grade.addWidget(self._acoes_inicio, 0, 0, 1, 2 if duas_colunas else 1)
             self._grade.addWidget(self._cartao_resumo, 1, 0)
-            self._grade.addWidget(self._cartao_painel, 2, 0)
-            self._grade.addWidget(self._cartao_recentes, 3, 0)
-            self._grade.setColumnStretch(0, 1)
-            self._grade.setRowStretch(3, 1)
+            self._grade.addWidget(self._cartao_painel, 2, 0, Qt.AlignmentFlag.AlignTop)
+            if duas_colunas:
+                self._grade.addWidget(self._cartao_recentes, 1, 1, 2, 1)
+                self._grade.setColumnStretch(0, 11)
+                self._grade.setColumnStretch(1, 9)
+                self._grade.setRowStretch(2, 1)
+            else:
+                self._grade.addWidget(self._cartao_recentes, 3, 0)
+                self._grade.setColumnStretch(0, 1)
+                self._grade.setRowStretch(3, 1)
         elif duas_colunas:
             self._grade.addWidget(self._cartao_resumo, 0, 0)
             self._grade.addWidget(self._cartao_painel, 1, 0)

@@ -517,7 +517,7 @@ class ItemLancamento(QFrame):
         self.id_lancamento = id_lancamento
         self.setObjectName("ItemLancamento")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFixedHeight(44 if compacto else 60)
+        self.setFixedHeight(49 if compacto else 60)
 
         entrada = valor_centavos > 0
         tipo = "meta" if meta else "transferencia" if transferencia else "entrada" if entrada else "saida"

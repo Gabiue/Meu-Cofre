@@ -50,7 +50,7 @@ def test_escolher_tema_na_janela_grava_e_troca_na_hora(app, conn):
 
 
 @pytest.mark.parametrize("largura,altura", [(640, 400), (940, 500), (1280, 720), (1920, 1080)])
-def test_grandark_adapta_arte_sem_rolagem_horizontal(app, conn, largura, altura):
+def test_grandark_distribui_dados_sem_rolagem_horizontal(app, conn, largura, altura):
     tema.aplicar_tema(app, "grandark")
     j = JanelaPrincipal(conn, hoje=date(2026, 10, 1))
     j.resize(largura, altura)
@@ -58,9 +58,14 @@ def test_grandark_adapta_arte_sem_rolagem_horizontal(app, conn, largura, altura)
     app.processEvents()
     assert j.width() == largura
     assert j._dados.currentWidget().horizontalScrollBar().maximum() == 0
-    assert j.arte.isVisible() == (largura >= 940)
-    if j.arte.isVisible():
-        assert not j.arte.imagem.isNull()
+    resumo, painel, recentes = j._cartao_resumo, j._cartao_painel, j._cartao_recentes
+    assert painel.y() > resumo.geometry().bottom()
+    if largura >= 1280:
+        assert recentes.x() > resumo.geometry().right()
+        assert recentes.y() == resumo.y()
+    else:
+        assert recentes.y() > painel.geometry().bottom()
+    assert 0 < j._livre.largura_paisagem() < j._livre.width() - j._livre.valor.sizeHint().width()
     assert j.fluxo_acumulado.isVisible() and j._vazio_recentes.isVisible()
     assert j.rotulo_mes.isVisible() and j.botao_novo.isVisible()
     assert j.barra_grandark.botoes["inicio"].isChecked()
@@ -97,7 +102,7 @@ def test_grandark_troca_tema_navega_e_restaura_cabecalho(app, conn):
     assert j._faixa.isVisible() and j._faixa.isAncestorOf(j.botao_novo)
     assert j.rotulo_mes.isVisible() and j._faixa.isAncestorOf(j.rotulo_mes)
     assert j.seletor_painel.isVisible() and j._painel_grafico.isVisible()
-    assert not j.arte.isVisible() and not j.fluxo_acumulado.isVisible()
+    assert not j._livre.largura_paisagem() and not j.fluxo_acumulado.isVisible()
     assert tema.FUNDO == tema.ESCURO["FUNDO"]
     j.close()
 
@@ -126,4 +131,30 @@ def test_grandark_recentes_filtro_e_retorno_ao_tema_claro(app, conn):
     app.processEvents()
     assert j.itens_recentes()[0].detalhe.isVisible() and len(j.itens_recentes()) == 1
     assert j.botao_contas.isVisible() and j.botao_novo.isVisible()
+    j.close()
+
+def test_grandark_paisagem_opcional_preserva_o_espaco_dos_dados(app, conn):
+    tema.aplicar_tema(app, "grandark")
+    j = JanelaPrincipal(conn, hoje=date(2026, 10, 20))
+    j.resize(1440, 900)
+    j.show()
+    app.processEvents()
+    antes = j._livre.geometry()
+    assert j._livre.largura_paisagem() > 0
+    j.acao_paisagem.trigger()
+    app.processEvents()
+    assert j._livre.largura_paisagem() == 0 and j._livre.geometry() == antes
+    assert db.ler_preferencia(conn, "paisagem_grandark") == "0"
+    j.close()
+
+    j = JanelaPrincipal(conn, hoje=date(2026, 10, 20))
+    j.resize(640, 480)
+    j.show()
+    app.processEvents()
+    assert not j.acao_paisagem.isChecked() and j._livre.largura_paisagem() == 0
+    j.acao_paisagem.trigger()
+    j._livre.definir("R$ 123.456.789,00")
+    app.processEvents()
+    assert j._livre.largura_paisagem() == 0
+    assert j._dados.currentWidget().horizontalScrollBar().maximum() == 0
     j.close()

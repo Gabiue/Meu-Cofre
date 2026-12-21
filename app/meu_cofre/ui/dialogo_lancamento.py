@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
 from meu_cofre import cadastros, lancamentos, recorrentes
 from meu_cofre.lancamentos import METODOS, formatar_brl, nome_com_final, para_centavos
 from meu_cofre.ui import tema
+from meu_cofre.ui.lancamento_grandark import Interruptor, LancamentoGrandark, Metodo
 from meu_cofre.ui.componentes import (
     BotaoPrimario,
     BotaoSecundario,
@@ -105,8 +106,9 @@ class DialogoLancamento(QDialog):
         self.setObjectName("Dialogo")
         self.setModal(True)
         self.setWindowTitle("Lançamento" if self.editando else "Novo lançamento")
-        self.setMinimumWidth(LARGURA)
-        self.setMaximumWidth(LARGURA)
+        self.launcher = LancamentoGrandark(self) if not self.editando and tema.modo_atual == "grandark" else None
+        if not self.launcher:
+            self.setFixedWidth(LARGURA)
 
         self._montar()
         self._ligar()
@@ -115,6 +117,8 @@ class DialogoLancamento(QDialog):
             self._preencher(self._original)
         self._atualizar_metodo()
         self._atualizar_modo()
+        if self.launcher:
+            self.launcher.ligar()
         self._ajustado = False
         self.valor.setFocus()
 
@@ -123,73 +127,17 @@ class DialogoLancamento(QDialog):
         return self._original is not None
 
     # --- Montagem ------------------------------------------------------------------
-    def _montar(self) -> None:
-        raiz = QVBoxLayout(self)
-        raiz.setContentsMargins(0, 0, 0, 0)
-        raiz.setSpacing(0)
-
-        self._rolagem = QScrollArea()
-        self._rolagem.setWidgetResizable(True)
-        self._rolagem.setFrameShape(QFrame.Shape.NoFrame)
-        self._rolagem.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # sem parada de Tab na área de rolagem
-        self._rolagem.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._corpo = corpo = QWidget()
-        corpo.setObjectName("DialogoCorpo")
-        self._rolagem.setWidget(corpo)
-        raiz.addWidget(self._rolagem, 1)
-
-        m = 3 * tema.ESPACO
-        form = QVBoxLayout(corpo)
-        form.setContentsMargins(m, m, m, tema.ESPACO)
-        form.setSpacing(0)
-
-        titulo = _rotulo("Lançamento" if self.editando else "Novo lançamento", "DialogoTitulo")
-        form.addWidget(titulo)
-        if self.editando:
-            self.detalhes = _rotulo(self._texto_detalhes(self._original, bool(self._transf)), "DialogoDetalhe")
-            self.detalhes.setWordWrap(True)
-            form.addSpacing(4)
-            form.addWidget(self.detalhes)
-        form.addSpacing(2 * tema.ESPACO)
-
-        # 1. Saída | Entrada
+    def _criar_campos(self) -> None:
+        """Os dois layouts compartilham os campos, os atalhos, a validação e a gravação."""
         self.tipo = Segmentado([SAIDA, ENTRADA, TRANSFERENCIA])
-        form.addWidget(self.tipo, 0, Qt.AlignmentFlag.AlignLeft)
-        form.addSpacing(tema.ESPACO + 4)
-
-        # 2. Valor
-        form.addWidget(_rotulo("Valor (R$)", "CampoRotulo"))
-        form.addSpacing(4)
         self.valor = QLineEdit()
         self.valor.setObjectName("CampoValor")
         self.valor.setPlaceholderText("0,00")
-        form.addWidget(self.valor)
         self.erro_valor = self._rotulo_erro()
-        form.addWidget(self.erro_valor)
-
-        # De / Para (só na transferência)
         self._bloco_transferencia = QWidget()
-        coluna_transf = QVBoxLayout(self._bloco_transferencia)
-        coluna_transf.setContentsMargins(0, 0, 0, 0)
-        coluna_transf.setSpacing(0)
-        linha_transf = QHBoxLayout()
-        linha_transf.setSpacing(2 * tema.ESPACO)
         self.de, self.para = CampoLista(), CampoLista()
-        for texto, campo in (("De", self.de), ("Para", self.para)):
-            col = QVBoxLayout()
-            col.setSpacing(4)
-            col.addWidget(_rotulo(texto, "CampoRotulo"))
-            col.addWidget(campo)
-            linha_transf.addLayout(col, 1)
-        coluna_transf.addLayout(linha_transf)
         self.erro_para = self._rotulo_erro()
-        coluna_transf.addWidget(self.erro_para)
-        form.addWidget(self._bloco_transferencia)
-
-        # 3. O que foi + categoria
         self._rotulo_descricao = _rotulo("O que foi", "CampoRotulo")
-        form.addWidget(self._rotulo_descricao)
-        form.addSpacing(4)
         self.descricao = QLineEdit()
         self.descricao.setPlaceholderText("Digite ou escolha (ex.: Almoço)")
         self.completar = QCompleter([], self)
@@ -198,124 +146,30 @@ class DialogoLancamento(QDialog):
         self.completar.setMaxVisibleItems(6)
         self.completar.popup().setObjectName("CompletarPopup")
         self.descricao.setCompleter(self.completar)
-        form.addWidget(self.descricao)
         self.erro_descricao = self._rotulo_erro()
-        form.addWidget(self.erro_descricao)
-
         self._bloco_categoria = QWidget()
-        coluna_categoria = QVBoxLayout(self._bloco_categoria)
-        coluna_categoria.setContentsMargins(0, 0, 0, 0)
-        coluna_categoria.setSpacing(0)
-        cab_categoria = QHBoxLayout()
-        cab_categoria.addWidget(_rotulo("Categoria", "CampoRotulo"))
-        cab_categoria.addStretch(1)
         self.dica_categoria = _rotulo("sugerida pelo seu histórico", "CampoDica")
         self.dica_categoria.setVisible(False)
-        cab_categoria.addWidget(self.dica_categoria)
-        coluna_categoria.addLayout(cab_categoria)
-        coluna_categoria.addSpacing(4)
         self.categoria = CampoLista()
         self.categoria.setPlaceholderText("Escolha uma categoria")
-        coluna_categoria.addWidget(self.categoria)
-        coluna_categoria.addSpacing(tema.ESPACO + 4)
-        form.addWidget(self._bloco_categoria)
-
-        # 4. Método
         self._bloco_metodo = QWidget()
-        coluna_metodo = QVBoxLayout(self._bloco_metodo)
-        coluna_metodo.setContentsMargins(0, 0, 0, 0)
-        coluna_metodo.setSpacing(4)
-        coluna_metodo.addWidget(_rotulo("Método", "CampoRotulo"))
-        self.metodo = Segmentado(list(METODOS.values()), METODOS["pix"])
-        coluna_metodo.addWidget(self.metodo, 0, Qt.AlignmentFlag.AlignLeft)
-        # "Qual cartão": só aparece com método Cartão e mais de um cartão para escolher
+        self.metodo = Metodo() if self.launcher else Segmentado(list(METODOS.values()), METODOS["pix"])
         self._bloco_cartao = QWidget()
-        coluna_cartao = QVBoxLayout(self._bloco_cartao)
-        coluna_cartao.setContentsMargins(0, tema.ESPACO + 4, 0, 0)
-        coluna_cartao.setSpacing(4)
-        coluna_cartao.addWidget(_rotulo("Qual cartão", "CampoRotulo"))
         self.cartao = CampoLista()
-        coluna_cartao.addWidget(self.cartao)
-        coluna_metodo.addWidget(self._bloco_cartao)
-        form.addWidget(self._bloco_metodo)
-        form.addSpacing(tema.ESPACO + 4)
-
-        # Data | conta ou parcelas
-        linha = QHBoxLayout()
-        linha.setSpacing(2 * tema.ESPACO)
-        coluna_data = QVBoxLayout()
-        coluna_data.setSpacing(4)
-        coluna_data.addWidget(_rotulo("Data", "CampoRotulo"))
         self.data = CampoData()
         self.data.setDate(QDate(self._hoje.year, self._hoje.month, self._hoje.day))
-        coluna_data.addWidget(self.data)
-        linha.addLayout(coluna_data, 1)
-
         self._pilha_extra = QStackedWidget()
         self.conta = CampoLista()
         self.parcelas = CampoLista()
-        self._rotulo_conta = _rotulo("Conta", "CampoRotulo")
-        self._rotulo_parcelas = _rotulo("Parcelas", "CampoRotulo")
-        for rotulo, campo in ((self._rotulo_conta, self.conta), (self._rotulo_parcelas, self.parcelas)):
-            pagina = QWidget()
-            col = QVBoxLayout(pagina)
-            col.setContentsMargins(0, 0, 0, 0)
-            col.setSpacing(4)
-            col.addWidget(rotulo)
-            col.addWidget(campo)
-            self._pilha_extra.addWidget(pagina)
-        self._pilha_extra.addWidget(QWidget())  # _PAG_VAZIA
-        linha.addWidget(self._pilha_extra, 1)
-        form.addLayout(linha)
-
         self.info_destino = _rotulo("", "CampoInfo")
-        self.info_destino.setWordWrap(True)
-        self.info_destino.setMinimumHeight(24)
-        self.info_destino.setAlignment(Qt.AlignmentFlag.AlignVCenter)
-        form.addSpacing(4)
-        form.addWidget(self.info_destino)
-
-        # Repetir todo mês (só no lançamento novo)
-        form.addSpacing(tema.ESPACO)
         self._bloco_repetir = QWidget()
-        coluna_repetir = QVBoxLayout(self._bloco_repetir)
-        coluna_repetir.setContentsMargins(0, 0, 0, 0)
-        coluna_repetir.setSpacing(tema.ESPACO)
-        linha_repetir = QHBoxLayout()
-        self.repetir = Marcador("Repetir todo mês")
-        linha_repetir.addWidget(self.repetir)
-        linha_repetir.addStretch(1)
+        self.repetir = (Interruptor if self.launcher else Marcador)("Repetir todo mês")
         self.texto_repetir = _rotulo("", "CampoInfo")
-        linha_repetir.addWidget(self.texto_repetir)
-        coluna_repetir.addLayout(linha_repetir)
         self.assinatura = Marcador("É assinatura")
         self.assinatura.setToolTip("Assinaturas e gastos fixos ficam juntos na aba Assinaturas/fixos; este marca qual é qual")
-        coluna_repetir.addWidget(self.assinatura)
-        form.addWidget(self._bloco_repetir)
-        self._bloco_repetir.setVisible(not self.editando)
         self.assinatura.setVisible(False)
-
-        # Lançamento que veio de uma recorrente (só ao editar)
-        self._bloco_recorrente = QWidget()
-        linha_recorrente = QHBoxLayout(self._bloco_recorrente)
-        linha_recorrente.setContentsMargins(0, 0, 0, 0)
-        self.texto_recorrente = _rotulo("", "CampoInfo")
-        linha_recorrente.addWidget(self.texto_recorrente)
-        linha_recorrente.addStretch(1)
-        self.botao_gerenciar = QPushButton("Gerenciar em Assinaturas/fixos")
-        self.botao_gerenciar.setObjectName("BotaoLink")
-        self.botao_gerenciar.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.botao_gerenciar.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.botao_gerenciar.setAutoDefault(False)
-        linha_recorrente.addWidget(self.botao_gerenciar)
-        form.addWidget(self._bloco_recorrente)
-        self._bloco_recorrente.setVisible(False)
-
-        # Confirmação discreta do "salvar e lançar outro"
         self.aviso_salvo = _rotulo("", "AvisoSalvo")
         self.aviso_salvo.setMinimumHeight(24)
-        form.addWidget(self.aviso_salvo)
-        # Oferta discreta (#3): depois de "salvar e lançar outro" com categoria diferente da sugerida
         self._oferta: tuple[int, str] | None = None  # (categoria_id, nome)
         self.oferta_regra = QWidget()
         linha_oferta = QHBoxLayout(self.oferta_regra)
@@ -334,6 +188,164 @@ class DialogoLancamento(QDialog):
         self.botao_criar_regra.clicked.connect(self.criar_regra)
         linha_oferta.addWidget(self.botao_criar_regra)
         self.oferta_regra.setVisible(False)
+
+    def _montar(self) -> None:
+        self._criar_campos()
+        raiz = QVBoxLayout(self)
+        raiz.setContentsMargins(0, 0, 0, 0)
+        raiz.setSpacing(0)
+
+        self._rolagem = QScrollArea()
+        self._rolagem.setWidgetResizable(True)
+        self._rolagem.setFrameShape(QFrame.Shape.NoFrame)
+        self._rolagem.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # sem parada de Tab na área de rolagem
+        self._rolagem.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._corpo = corpo = QWidget()
+        corpo.setObjectName("DialogoCorpo")
+        self._rolagem.setWidget(corpo)
+        raiz.addWidget(self._rolagem, 1)
+
+        if self.launcher:
+            self.launcher.montar(raiz, corpo)
+            return
+
+        m = 3 * tema.ESPACO
+        form = QVBoxLayout(corpo)
+        form.setContentsMargins(m, m, m, tema.ESPACO)
+        form.setSpacing(0)
+
+        titulo = _rotulo("Lançamento" if self.editando else "Novo lançamento", "DialogoTitulo")
+        form.addWidget(titulo)
+        if self.editando:
+            self.detalhes = _rotulo(self._texto_detalhes(self._original, bool(self._transf)), "DialogoDetalhe")
+            self.detalhes.setWordWrap(True)
+            form.addSpacing(4)
+            form.addWidget(self.detalhes)
+        form.addSpacing(2 * tema.ESPACO)
+
+        # 1. Saída | Entrada
+        form.addWidget(self.tipo, 0, Qt.AlignmentFlag.AlignLeft)
+        form.addSpacing(tema.ESPACO + 4)
+
+        # 2. Valor
+        form.addWidget(_rotulo("Valor (R$)", "CampoRotulo"))
+        form.addSpacing(4)
+        form.addWidget(self.valor)
+        form.addWidget(self.erro_valor)
+
+        # De / Para (só na transferência)
+        coluna_transf = QVBoxLayout(self._bloco_transferencia)
+        coluna_transf.setContentsMargins(0, 0, 0, 0)
+        coluna_transf.setSpacing(0)
+        linha_transf = QHBoxLayout()
+        linha_transf.setSpacing(2 * tema.ESPACO)
+        for texto, campo in (("De", self.de), ("Para", self.para)):
+            col = QVBoxLayout()
+            col.setSpacing(4)
+            col.addWidget(_rotulo(texto, "CampoRotulo"))
+            col.addWidget(campo)
+            linha_transf.addLayout(col, 1)
+        coluna_transf.addLayout(linha_transf)
+        coluna_transf.addWidget(self.erro_para)
+        form.addWidget(self._bloco_transferencia)
+
+        # 3. O que foi + categoria
+        form.addWidget(self._rotulo_descricao)
+        form.addSpacing(4)
+        form.addWidget(self.descricao)
+        form.addWidget(self.erro_descricao)
+
+        coluna_categoria = QVBoxLayout(self._bloco_categoria)
+        coluna_categoria.setContentsMargins(0, 0, 0, 0)
+        coluna_categoria.setSpacing(0)
+        cab_categoria = QHBoxLayout()
+        cab_categoria.addWidget(_rotulo("Categoria", "CampoRotulo"))
+        cab_categoria.addStretch(1)
+        cab_categoria.addWidget(self.dica_categoria)
+        coluna_categoria.addLayout(cab_categoria)
+        coluna_categoria.addSpacing(4)
+        coluna_categoria.addWidget(self.categoria)
+        coluna_categoria.addSpacing(tema.ESPACO + 4)
+        form.addWidget(self._bloco_categoria)
+
+        # 4. Método
+        coluna_metodo = QVBoxLayout(self._bloco_metodo)
+        coluna_metodo.setContentsMargins(0, 0, 0, 0)
+        coluna_metodo.setSpacing(4)
+        coluna_metodo.addWidget(_rotulo("Método", "CampoRotulo"))
+        coluna_metodo.addWidget(self.metodo, 0, Qt.AlignmentFlag.AlignLeft)
+        # "Qual cartão": só aparece com método Cartão e mais de um cartão para escolher
+        coluna_cartao = QVBoxLayout(self._bloco_cartao)
+        coluna_cartao.setContentsMargins(0, tema.ESPACO + 4, 0, 0)
+        coluna_cartao.setSpacing(4)
+        coluna_cartao.addWidget(_rotulo("Qual cartão", "CampoRotulo"))
+        coluna_cartao.addWidget(self.cartao)
+        coluna_metodo.addWidget(self._bloco_cartao)
+        form.addWidget(self._bloco_metodo)
+        form.addSpacing(tema.ESPACO + 4)
+
+        # Data | conta ou parcelas
+        linha = QHBoxLayout()
+        linha.setSpacing(2 * tema.ESPACO)
+        coluna_data = QVBoxLayout()
+        coluna_data.setSpacing(4)
+        coluna_data.addWidget(_rotulo("Data", "CampoRotulo"))
+        coluna_data.addWidget(self.data)
+        linha.addLayout(coluna_data, 1)
+
+        self._rotulo_conta = _rotulo("Conta", "CampoRotulo")
+        self._rotulo_parcelas = _rotulo("Parcelas", "CampoRotulo")
+        for rotulo, campo in ((self._rotulo_conta, self.conta), (self._rotulo_parcelas, self.parcelas)):
+            pagina = QWidget()
+            col = QVBoxLayout(pagina)
+            col.setContentsMargins(0, 0, 0, 0)
+            col.setSpacing(4)
+            col.addWidget(rotulo)
+            col.addWidget(campo)
+            self._pilha_extra.addWidget(pagina)
+        self._pilha_extra.addWidget(QWidget())  # _PAG_VAZIA
+        linha.addWidget(self._pilha_extra, 1)
+        form.addLayout(linha)
+
+        self.info_destino.setWordWrap(True)
+        self.info_destino.setMinimumHeight(24)
+        self.info_destino.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        form.addSpacing(4)
+        form.addWidget(self.info_destino)
+
+        # Repetir todo mês (só no lançamento novo)
+        form.addSpacing(tema.ESPACO)
+        coluna_repetir = QVBoxLayout(self._bloco_repetir)
+        coluna_repetir.setContentsMargins(0, 0, 0, 0)
+        coluna_repetir.setSpacing(tema.ESPACO)
+        linha_repetir = QHBoxLayout()
+        linha_repetir.addWidget(self.repetir)
+        linha_repetir.addStretch(1)
+        linha_repetir.addWidget(self.texto_repetir)
+        coluna_repetir.addLayout(linha_repetir)
+        coluna_repetir.addWidget(self.assinatura)
+        form.addWidget(self._bloco_repetir)
+        self._bloco_repetir.setVisible(not self.editando)
+
+        # Lançamento que veio de uma recorrente (só ao editar)
+        self._bloco_recorrente = QWidget()
+        linha_recorrente = QHBoxLayout(self._bloco_recorrente)
+        linha_recorrente.setContentsMargins(0, 0, 0, 0)
+        self.texto_recorrente = _rotulo("", "CampoInfo")
+        linha_recorrente.addWidget(self.texto_recorrente)
+        linha_recorrente.addStretch(1)
+        self.botao_gerenciar = QPushButton("Gerenciar em Assinaturas/fixos")
+        self.botao_gerenciar.setObjectName("BotaoLink")
+        self.botao_gerenciar.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_gerenciar.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.botao_gerenciar.setAutoDefault(False)
+        linha_recorrente.addWidget(self.botao_gerenciar)
+        form.addWidget(self._bloco_recorrente)
+        self._bloco_recorrente.setVisible(False)
+
+        # Confirmação discreta do "salvar e lançar outro"
+        form.addWidget(self.aviso_salvo)
+        # Oferta discreta (#3): depois de "salvar e lançar outro" com categoria diferente da sugerida
         form.addWidget(self.oferta_regra)
         form.addStretch(1)
 
@@ -433,17 +445,18 @@ class DialogoLancamento(QDialog):
         self.repetir.toggled.connect(lambda _m: self._repetir_mudou())
         self.assinatura.clicked.connect(lambda _m: setattr(self, "_assinatura_manual", True))
         self.parcelas.currentIndexChanged.connect(lambda _i: self._atualizar_repetir())
-        self.botao_gerenciar.clicked.connect(self._gerenciar)
 
         self.botao_salvar.clicked.connect(self.salvar)
         self.botao_outro.clicked.connect(self.salvar_e_lancar_outro)
         self.botao_cancelar.clicked.connect(self.reject)
-        self.botao_excluir.clicked.connect(self.pedir_exclusao)
-        self.botao_nao.clicked.connect(self.cancelar_exclusao)
-        self.botao_nao_parcela.clicked.connect(self.cancelar_exclusao)
-        self.botao_sim.clicked.connect(self.excluir_este)
-        self.botao_so_esta.clicked.connect(self.excluir_este)
-        self.botao_todas.clicked.connect(self.excluir_todas_as_parcelas)
+        if not self.launcher:
+            self.botao_gerenciar.clicked.connect(self._gerenciar)
+            self.botao_excluir.clicked.connect(self.pedir_exclusao)
+            self.botao_nao.clicked.connect(self.cancelar_exclusao)
+            self.botao_nao_parcela.clicked.connect(self.cancelar_exclusao)
+            self.botao_sim.clicked.connect(self.excluir_este)
+            self.botao_so_esta.clicked.connect(self.excluir_este)
+            self.botao_todas.clicked.connect(self.excluir_todas_as_parcelas)
         if not self.editando:
             for sequencia in ("Ctrl+Return", "Ctrl+Enter"):
                 QShortcut(QKeySequence(sequencia), self, activated=self.salvar_e_lancar_outro)
@@ -585,7 +598,10 @@ class DialogoLancamento(QDialog):
         self._bloco_metodo.setVisible(not t and not (self._restrito and self._original["metodo"] not in METODOS))
         self._bloco_repetir.setVisible(not self.editando and not t)
         self._rotulo_descricao.setText("Descrição (opcional)" if t else "O que foi")
-        self.descricao.setPlaceholderText("Transferência" if t else "Digite ou escolha (ex.: Almoço)")
+        if self.launcher:
+            self.descricao.setPlaceholderText("Descrição (opcional)" if t else "O que foi?")
+        else:
+            self.descricao.setPlaceholderText("Transferência" if t else "Digite ou escolha (ex.: Almoço)")
         if t:
             self._limpar_erro(self.erro_descricao, self.descricao)
 
@@ -602,7 +618,7 @@ class DialogoLancamento(QDialog):
             return
         metodo = self.codigo_metodo
         parcelavel = metodo == "cartao" and not self.entrada and not self.editando
-        escolhe_cartao = metodo == "cartao" and len(self._cartoes) > 1 and not self._restrito
+        escolhe_cartao = metodo == "cartao" and (len(self._cartoes) > 1 or bool(self.launcher)) and not self._restrito
         self._bloco_cartao.setVisible(escolhe_cartao)
         if metodo in ("pix", "debito", "boleto"):
             self._pilha_extra.setCurrentIndex(_PAG_CONTA)
@@ -610,6 +626,8 @@ class DialogoLancamento(QDialog):
             self._pilha_extra.setCurrentIndex(_PAG_PARCELAS)
         else:
             self._pilha_extra.setCurrentIndex(_PAG_VAZIA)
+        if self.launcher and self.repetir.isChecked():
+            self.parcelas.setCurrentIndex(0)
         self._atualizar_destino()
         self._atualizar_parcelas()
         self._atualizar_repetir()
@@ -658,6 +676,8 @@ class DialogoLancamento(QDialog):
     def _valor_mudou(self, _texto: str) -> None:
         self._limpar_erro(self.erro_valor, self.valor)
         self.aviso_salvo.setText("")
+        if self.launcher:
+            self.launcher.avisos_atualizar()
         self.oferta_regra.setVisible(False)
         self._atualizar_parcelas()
 
@@ -675,7 +695,7 @@ class DialogoLancamento(QDialog):
 
     def _sugerir_categoria(self) -> None:
         """Preenche a categoria pelo histórico depois que a descrição é digitada ou escolhida."""
-        if self.editando:
+        if self.editando or (self.launcher and self.launcher.categoria_manual):
             return
         texto = self.descricao.text().strip()
         sugerida = lancamentos.sugerir_categoria(self.conn, texto, self._tipo_categoria) if texto else None
@@ -687,18 +707,24 @@ class DialogoLancamento(QDialog):
         rotulo.setText(texto)
         campo.setProperty("erro", True)
         _repolir(campo)
+        if self.launcher:
+            self.launcher.avisos_atualizar()
 
     def _limpar_erro_para(self) -> None:
         if self.erro_para.text():
             self.erro_para.setText("")
             self.para.setProperty("erro", False)
             _repolir(self.para)
+            if self.launcher:
+                self.launcher.avisos_atualizar()
 
     def _limpar_erro(self, rotulo: QLabel, campo: QLineEdit) -> None:
         if rotulo.text():
             rotulo.setText("")
             campo.setProperty("erro", False)
             _repolir(campo)
+            if self.launcher:
+                self.launcher.avisos_atualizar()
 
     def _validar(self) -> tuple[int, str] | None:
         """Devolve (centavos, descrição) ou mostra os erros e leva o foco ao primeiro campo ruim."""
@@ -729,9 +755,13 @@ class DialogoLancamento(QDialog):
             self.erro_para.setText("Escolha uma conta diferente da de origem.")
             self.para.setProperty("erro", True)
             _repolir(self.para)
+            if self.launcher:
+                self.launcher.avisos_atualizar()
             primeiro = primeiro or self.para
 
         if primeiro:
+            if self.launcher:
+                self.launcher.formulario()
             primeiro.setFocus()
             if isinstance(primeiro, QLineEdit):
                 primeiro.selectAll()
@@ -746,19 +776,31 @@ class DialogoLancamento(QDialog):
     # --- Gravar ---------------------------------------------------------------------------------
     def salvar(self) -> bool:
         """Grava e fecha. Devolve False (sem gravar) se houver erro."""
+        if self.launcher and self.launcher.usar_selecao():
+            return False
         if not self._gravar():
             return False
-        self.accept()
+        if self.launcher:
+            self.launcher.confirmar(self.accept)
+        else:
+            self.accept()
         return True
 
     def salvar_e_lancar_outro(self) -> bool:
         """Grava e deixa o formulário pronto pro próximo (mantém tipo, método, conta e data)."""
+        if self.launcher and self.launcher.usar_selecao():
+            return False
         if self.editando or not self._gravar():
             return False
-        self._limpar_para_o_proximo()
+        if self.launcher:
+            self.launcher.confirmar(self._limpar_para_o_proximo)
+        else:
+            self._limpar_para_o_proximo()
         return True
 
     def _gravar(self) -> bool:
+        if self.launcher and self.launcher.salvando:
+            return False
         validos = self._validar()
         if validos is None:
             return False
@@ -904,6 +946,10 @@ class DialogoLancamento(QDialog):
 
     def reject(self) -> None:
         """Esc: dentro da confirmação de exclusão, volta pro formulário; senão, fecha."""
+        if self.launcher:
+            if not self.launcher.salvando:
+                super().reject()
+            return
         if self._barra.currentIndex() != _BARRA_NORMAL:
             self.cancelar_exclusao()
             return
@@ -913,7 +959,10 @@ class DialogoLancamento(QDialog):
     def showEvent(self, evento) -> None:
         if not self._ajustado:  # só depois do estilo aplicado os tamanhos dos campos são os de verdade
             self._ajustado = True
-            self._ajustar_tamanho()
+            if self.launcher:
+                self.launcher.abrir()
+            else:
+                self._ajustar_tamanho()
         super().showEvent(evento)
 
     def _ajustar_tamanho(self) -> None:

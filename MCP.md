@@ -43,6 +43,7 @@ Na pasta do projeto:
 | `importar_extrato` | Importa um OFX (Inter, Caixa) ou o PDF do "Extrato por período" da Caixa com a mesma prévia da tela de importação: novas, conciliadas com o que você lançou à mão, dúvidas e diferença de saldo. |
 | `registrar_lancamento` | Gasto ou receita por pix, débito, cartão (com parcelas), dinheiro ou boleto. Sem categoria, usa as suas regras. |
 | `registrar_transferencia` | Dinheiro entre conta corrente e carteira. Não conta como gasto nem receita. |
+| `registrar_operacao_rv` | Compra, venda ou provento (dividendo, JCP, rendimento) de ação ou FII, com ou sem conta, igual ao app. Ticker novo entra pela compra. |
 
 **Histórico:**
 

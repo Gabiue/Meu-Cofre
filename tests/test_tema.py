@@ -158,3 +158,74 @@ def test_grandark_paisagem_opcional_preserva_o_espaco_dos_dados(app, conn):
     assert j._livre.largura_paisagem() == 0
     assert j._dados.currentWidget().horizontalScrollBar().maximum() == 0
     j.close()
+
+
+def test_orbita_consulta_data_e_anima_mes_bissexto(app, conn, monkeypatch):
+    monkeypatch.delenv("MEU_COFRE_SCREENSHOT", raising=False)
+    tema.aplicar_tema(app, "grandark")
+    j = JanelaPrincipal(conn, hoje=date(2028, 3, 7))
+    j.show()
+    app.processEvents()
+    olho = j._livre.orbita
+    assert olho.isVisible() and (olho.dia, olho.total) == (7, 31)
+    olho._abertura.setCurrentTime(olho._abertura.duration())
+    assert olho._abertura.currentValue() == 1
+    olho.click()
+    assert olho.isChecked() and "7 de 31" in olho.accessibleName()
+    j.botao_mes_anterior.click()
+    assert olho.mes == (2028, 2) and (olho.dia, olho.total) == (29, 29)
+    assert olho._progresso.currentValue() == 0
+    olho._progresso.setCurrentTime(200)
+    assert 0 < olho._progresso.currentValue() < 1
+    j.barra_grandark.olho.click()
+    assert not olho.isChecked() and not j._conteudo.isVisible()
+    assert not j._cartao_recentes.isVisible() and j._olho_fechado.isVisible()
+    fechar = j._olho_fechado._abertura
+    assert fechar.currentValue() == 1
+    fechar.setCurrentTime(fechar.duration())
+    assert fechar.currentValue() == 0
+    j.mostrar_aba("metas")
+    j.mostrar_aba("inicio")
+    assert fechar.currentValue() == 0 and not j._conteudo.isVisible()
+    j._olho_fechado.click()
+    assert olho.isVisible() and not j.barra_grandark.olho.isChecked()
+    assert olho._progresso.currentValue() == 1 and olho._abertura.currentValue() == 0
+    j.botao_mes_seguinte.click()
+    assert olho.dia == 7 and olho.total == 31
+    j.close()
+
+
+def test_orbita_acompanha_cursor_sem_sair_da_iris(app, conn, monkeypatch):
+    from PySide6.QtCore import QPointF
+
+    monkeypatch.delenv("MEU_COFRE_SCREENSHOT", raising=False)
+    tema.aplicar_tema(app, "grandark")
+    j = JanelaPrincipal(conn, hoje=date(2026, 10, 20))
+    j.show()
+    app.processEvents()
+    olho = j._livre.orbita
+    for x in (-1000, 1000, 0):
+        olho.acompanhar(QPointF(x, 0))
+        olho._olhar.setCurrentTime(olho._olhar.duration())
+        assert olho._olhar.currentValue() == QPointF(3.2 * x / 1000, 0)
+    olho.click()
+    olho.acompanhar(QPointF(300, 200))
+    assert olho._olhar.endValue() == QPointF()
+    j.close()
+
+
+def test_orbita_sem_movimento_nas_capturas_e_privacidade_sem_decoracao(app, conn, monkeypatch):
+    monkeypatch.setenv("MEU_COFRE_SCREENSHOT", "1")
+    tema.aplicar_tema(app, "grandark")
+    j = JanelaPrincipal(conn, hoje=date(2026, 1, 5))
+    j.show()
+    app.processEvents()
+    j.botao_mes_anterior.click()
+    olho = j._livre.orbita
+    assert olho.mes == (2025, 12) and olho._progresso.currentValue() == olho._abertura.currentValue() == 1
+    j.acao_paisagem.trigger()
+    j.barra_grandark.olho.click()
+    assert not j._olho_fechado.isVisible() and not j._conteudo.isVisible()
+    j.barra_grandark.olho.click()
+    assert j._conteudo.isVisible() and not olho.isVisible()
+    j.close()

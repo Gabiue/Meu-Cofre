@@ -258,6 +258,30 @@ def por_dia_ate_fim_do_mes(conn: sqlite3.Connection, hoje: date) -> int:
     return livre_ate_fim_do_mes(conn, hoje) // dias_restantes
 
 
+def fluxo_acumulado(conn: sqlite3.Connection, ano: int, mes: int, ate: date) -> list[ResumoMes]:
+    """Entradas e saídas acumuladas por dia, com a mesma regra de resumo_mes, inclusive nos dias sem movimento."""
+    inicio, fim = limites_do_mes(ano, mes)
+    ultimo = min(ate, fim)
+    linhas = conn.execute(
+        f"""
+        SELECT l.data, SUM(MAX(l.valor_centavos, 0)) AS entradas, SUM(MAX(-l.valor_centavos, 0)) AS saidas
+        {_SEM_TRANSFERENCIA}
+          AND l.data BETWEEN ? AND ?
+        GROUP BY l.data
+        """,
+        (inicio.isoformat(), ultimo.isoformat()),
+    )
+    movimentos = {date.fromisoformat(l["data"]).day: l for l in linhas}
+    acumulado = []
+    entradas = saidas = 0
+    for dia in range(1, (ultimo - inicio).days + 2):
+        if movimento := movimentos.get(dia):
+            entradas += movimento["entradas"]
+            saidas += movimento["saidas"]
+        acumulado.append(ResumoMes(entradas, saidas))
+    return acumulado
+
+
 def gastos_por_dia(conn: sqlite3.Connection, ano: int, mes: int, ate: date | None = None) -> pd.DataFrame:
     """Saídas (positivo) de cada dia do mês, de 1 até `ate` (padrão: fim do mês). Dias sem gasto = 0.
 

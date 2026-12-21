@@ -69,3 +69,18 @@ def test_cartao_conta_no_mes_da_compra(conn):
     assert rel.resumo_mes(conn, 2026, 10).saidas == 10000
     assert rel.resumo_mes(conn, 2026, 11).saidas == 10000
     assert rel.resumo_mes(conn, 2026, 12).saidas == 10000
+
+
+def test_fluxo_acumulado_bate_com_resumo_e_exclui_transferencias_e_futuro(conn):
+    _reg(conn, 250000, entrada=True, cat="Salário", data=date(2026, 10, 1))
+    _reg(conn, 1055)
+    _reg(conn, 50000, cat="Pagamento de fatura")
+    _reg(conn, 333, data=date(2026, 10, 6))
+    _reg(conn, 600, data=date(2026, 10, 5), metodo="cartao", parcelas=3)
+    fim = date(2026, 10, 5)
+    dias = rel.fluxo_acumulado(conn, 2026, 10, fim)
+    assert len(dias) == 5
+    assert dias[0] == dias[3] == rel.ResumoMes(250000, 0)
+    assert dias[-1] == rel.resumo_mes(conn, 2026, 10, fim) == rel.ResumoMes(250000, 1255)
+    assert rel.fluxo_acumulado(conn, 2026, 11, fim) == []
+    assert rel.fluxo_acumulado(conn, 2026, 9, fim) == [rel.ResumoMes(0, 0)] * 30

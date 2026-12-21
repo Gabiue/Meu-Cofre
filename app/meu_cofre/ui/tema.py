@@ -60,8 +60,18 @@ ESCURO = {
     # o 1º cartão da carteira era da cor do fundo escuro: um ardósia mais claro (texto branco ainda > 10:1)
     "CORES_CARTAO": ["#2c3c44", "#0d6470", "#7a4f0e", "#34408a", "#6b2f4a", "#3d4f2a"],
 }
-MODOS = ("sistema", "claro", "escuro")
-modo_atual = "claro"  # o que está valendo ("claro" ou "escuro"; "sistema" já resolvido)
+LIMAO = "#e5ed7d"
+MENTA = "#93d8bc"
+GRANDARK = {
+    **ESCURO,
+    "FUNDO": "#101214", "CARTAO": "#191c1f", "CARTAO_ELEVADO": "#23272a", "BORDA": "#2b3033",
+    "TEXTO": "#f4f2eb", "TEXTO_SECUNDARIO": "#bfc1c7", "TEXTO_APAGADO": "#a3a6ad",
+    "VERDE": MENTA, "VERDE_HOVER": "#bcfadb", "VERDE_PRESSIONADO": "#7bdbb1",
+    "VERDE_SUAVE": "rgba(156, 233, 196, 0.12)", "VERDE_SUAVE_BORDA": "rgba(156, 233, 196, 0.38)",
+    "BOTAO_FUNDO": LIMAO, "BOTAO_HOVER": "#f0f6a1", "BOTAO_PRESSIONADO": "#dadd66",
+}
+MODOS = ("sistema", "claro", "escuro", "grandark")
+modo_atual = "claro"  # "sistema" já resolvido
 
 
 def usar_modo(escuro: bool) -> None:  # o CLARO (os valores definidos no módulo) é montado no fim do arquivo
@@ -407,14 +417,57 @@ def sistema_escuro(app: QApplication) -> bool:
 
 
 def aplicar_tema(app: QApplication, modo: str = "claro") -> None:
-    """Fusion + paleta + fonte + QSS global, no `modo` ("sistema", "claro" ou "escuro"). Pode ser chamada de novo
+    """Fusion + paleta + fonte + QSS global, no `modo` escolhido. Pode ser chamada de novo
     com o app aberto: troca o tema na hora (quem monta gráfico com cor precisa recarregar; a janela faz isso)."""
-    usar_modo(modo == "escuro" or (modo == "sistema" and sistema_escuro(app)))
+    global modo_atual
+    if modo == "grandark":
+        globals().update(GRANDARK)
+        modo_atual = modo
+    else:
+        usar_modo(modo == "escuro" or (modo == "sistema" and sistema_escuro(app)))
     app.setStyle("Fusion")
     app.setPalette(_paleta())
     familia = familia_da_fonte()
     app.setFont(fonte_base(familia))
-    app.setStyleSheet(gerar_qss(familia))
+    app.setStyleSheet(gerar_qss(familia) + (_qss_grandark() if modo == "grandark" else ""))
 
 
 CLARO = {nome: globals()[nome] for nome in ESCURO}  # os valores do módulo (o tema claro), pra voltar do escuro
+
+def _qss_grandark() -> str:
+    return f"""
+#BarraGrandark {{ background: {CARTAO}; border: none; border-radius: 20px; }}
+#MarcaGrandark {{ font-size: 16px; font-weight: 500; }}
+#BarraGrandark QPushButton, #AcaoGrandark, #InicioGrandark #BotaoMes {{
+    background: transparent; border: 1px solid transparent; border-radius: 14px; padding: 0 13px;
+    min-height: 30px; color: {TEXTO_SECUNDARIO}; font-size: 14px; font-weight: 400;
+}}
+#BarraGrandark QPushButton:checked {{ background: #303327; color: {LIMAO}; }}
+#BarraGrandark QPushButton:hover, #AcaoGrandark:hover, #InicioGrandark #BotaoMes:hover {{ background: {CARTAO_ELEVADO}; color: {TEXTO}; }}
+#BarraGrandark QPushButton:focus, #AcaoGrandark:focus, #InicioGrandark QPushButton:focus {{
+    border: 1px solid #69705b;
+}}
+#AcaoGrandark {{ min-width: 32px; max-width: 32px; padding: 0; }}
+#InicioGrandark #BotaoMes {{ padding: 0; }}
+#InicioGrandark #MesRotulo {{ font-size: 17px; font-weight: 500; min-width: 154px; }}
+#InicioGrandark #BotaoPrimario {{ border-radius: 17px; min-height: 34px; font-size: 14px; font-weight: 500; padding: 0 16px; }}
+#InicioGrandark #Cartao {{ background: #1c1e25; border: none; border-radius: 19px; }}
+#InicioGrandark #Separador {{ background: transparent; }}
+#InicioGrandark #CartaoTitulo {{ font-size: 20px; font-weight: 500; }}
+#InicioGrandark #NumeroRotulo {{ color: #bbbbcf; font-size: 15px; font-weight: 400; }}
+#InicioGrandark #NumeroValor {{ color: {TEXTO}; font-size: 22px; font-weight: 500; }}
+#InicioGrandark #NumeroValor[heroi="true"] {{ font-size: 48px; }}
+#InicioGrandark #Livre #NumeroRotulo {{ color: #daebe3; font-size: 17px; font-weight: 500; }}
+#InicioGrandark #Livre #Pilula[variante="neutra"] {{ font-size: 16px; font-weight: 500; color: {MENTA}; }}
+#InicioGrandark QPushButton[pendencias="true"] {{ padding: 0 7px; color: #b3c8bd; border: none; font-size: 13px; font-weight: 400; }}
+#InicioGrandark QPushButton[pendencias="true"]:hover {{ background: {CARTAO_ELEVADO}; }}
+#InicioGrandark #Segmentado {{ background: #131719; border-radius: 14px; border: 1px solid transparent; }}
+#InicioGrandark #Segmentado:focus {{ border-color: {LIMAO}; }}
+#InicioGrandark #SegmentadoOpcao {{ font-size: 13px; font-weight: 400; padding: 0 10px; }}
+#InicioGrandark #SegmentadoOpcao:checked {{ color: {LIMAO}; background: #343a31; border: none; border-radius: 12px; }}
+#InicioGrandark #ItemLancamento {{ border-radius: 0; border-bottom: 1px solid #2b3235; }}
+#InicioGrandark #ItemMarcador {{ background: #303240; border: none; border-radius: 9px; }}
+#InicioGrandark #ItemDescricao, #InicioGrandark #ItemValor {{ font-size: 15px; font-weight: 400; }}
+#InicioGrandark #ItemValor[entrada="true"] {{ color: {MENTA}; }}
+#InicioGrandark #ItemData {{ color: {TEXTO_APAGADO}; font-size: 13px; }}
+"""

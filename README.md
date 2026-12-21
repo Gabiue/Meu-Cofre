@@ -45,7 +45,16 @@ Os prints abaixo usam dados de demonstração gerados por `scripts/dados_demo.py
 - Extrato OFX (Contas > Importar extrato), testado com os formatos do Inter e da Caixa. Mostra uma prévia antes de gravar.
 - Planilha de movimentações da Área do Investidor da B3 (Investimentos > Importar da B3), também com prévia.
 
-**Tema claro e escuro.** O botão ◐ no cabeçalho escolhe entre seguir o sistema, claro ou escuro; a troca é na hora.
+**Temas.** No ícone de lua do cabeçalho, escolha Seguir o sistema, Claro, Escuro ou Grandark. A escolha fica salva.
+No Grandark, o resumo e o gráfico ficam ao lado dos lançamentos recentes nas telas largas e em uma coluna
+nas janelas menores. O anel ao lado do saldo tem uma marca por dia do mês selecionado. Clique no centro
+para alternar entre o olho e a data. Meses encerrados aparecem com o anel completo. O saldo continua sendo
+o de hoje. Se faltar espaço para o valor, a órbita sai de cena. Em **Ajustes → Órbita no Início**, você pode
+desativá-la.
+
+O olho na barra superior oculta os dados do Início imediatamente. Para voltar, clique nele ou no olho fechado
+no centro da tela. A privacidade vale só para o Início. Use os três pontos para trocar o gráfico e a engrenagem
+para abrir Contas, Categorias, Relatório ou mudar de tema.
 
 **Atalhos.** `Ctrl+N` novo lançamento, `Ctrl+1` a `Ctrl+5` trocam de aba, `Enter` salva e `Esc` cancela no diálogo, `Ctrl+Enter` salva e lança outro.
 

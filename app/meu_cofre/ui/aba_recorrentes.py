@@ -15,7 +15,7 @@ from datetime import date
 
 import pandas as pd
 from PySide6.QtCore import QPointF, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (
     QBoxLayout,
     QFrame,
@@ -32,6 +32,8 @@ from meu_cofre import recorrentes
 from meu_cofre.relatorios import top_com_outros
 from meu_cofre.lancamentos import METODOS, formatar_brl, formatar_brl_inteiro
 from meu_cofre.ui import logos, tema
+from meu_cofre.ui.ciclos import AgendaCiclos, CategoriasCiclos, ResumoCiclos, LILAS
+from meu_cofre.ui.grandark import icone, margem_lateral
 from meu_cofre.ui.componentes import (
     BlocoResposta,
     BotaoMenu,
@@ -164,6 +166,7 @@ class LinhaRecorrente(QFrame):
     Na simulação "E se eu cancelasse?", saída ativa e não pausada ganha uma caixinha (`simular`); marcar emite `marcada`.
     """
 
+    destaque = Signal(object)
     marcada = Signal(int, bool)
     editar = Signal(int)
     alternar_pausa = Signal(int)
@@ -175,6 +178,7 @@ class LinhaRecorrente(QFrame):
         self.id_recorrente = int(r.id)
         self.setObjectName("LinhaRecorrente")
         apagada = bool(r.pausada) or not r.ativa
+        grandark = tema.modo_atual == "grandark"
 
         self.marcador = marcador = QLabel()
         marcador.setObjectName("ItemMarcador")
@@ -185,7 +189,12 @@ class LinhaRecorrente(QFrame):
         tinta = tema.VERDE if r.valor_centavos > 0 else tema.TEXTO_SECUNDARIO
         marcador.setPixmap(logos.pixmap_de_contorno(logos.icone_da_categoria(categoria), tinta, 18))
         if (icone := logos.icone_para(r.descricao)) is not None:  # logo da marca ou ícone da conta; sem par, o da categoria
-            marcador.setPixmap(logos.pixmap_do_icone(*icone, 18))
+            if grandark:
+                arquivo, _ = icone
+                cor = {"spotify": tema.MENTA, "netflix": "#f298a3", "youtube": LILAS}.get(arquivo.stem, tema.TEXTO_SECUNDARIO)
+                marcador.setPixmap(logos.pixmap_do_icone(arquivo, cor, 20))
+            else:
+                marcador.setPixmap(logos.pixmap_do_icone(*icone, 18))
             marcador.setProperty("tipo", "logo")
         self.nome = RotuloElidido(r.descricao, "RecorrenteNome")
         self.nome.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
@@ -195,7 +204,7 @@ class LinhaRecorrente(QFrame):
         titulo.addWidget(self.nome)
         titulo.addStretch(1)
 
-        partes = [f"todo dia {int(r.dia_do_mes)}"]
+        partes = [f"Dia {int(r.dia_do_mes):02}" if grandark else f"todo dia {int(r.dia_do_mes)}"]
         if r.conta_tipo != "cartao" and r.metodo in METODOS:  # no grupo do cartão, "Cartão" seria repetição
             partes.append(METODOS[r.metodo])
         if isinstance(r.categoria, str):  # sem categoria vem NaN do pandas
@@ -211,12 +220,18 @@ class LinhaRecorrente(QFrame):
         self.valor.setObjectName("RecorrenteValor")
         self.valor.setProperty("apagada", apagada)
         texto, variante = texto_situacao(r.situacao_mes, None if r.dias_para_cobrar is None else int(r.dias_para_cobrar))
+        if grandark:
+            texto = texto.removeprefix("cobra ").capitalize()
+            if r.situacao_mes == "cobrada":
+                texto = "Recebido" if r.valor_centavos > 0 else "Pago"
+            if r.situacao_mes == "pausada":
+                texto, variante = "Ⅱ  Pausada", "neutra"
+            self.valor.setProperty("entrada", r.valor_centavos > 0)
         self.situacao = Pilula(texto, variante)
+        self.situacao.setProperty("amanha", texto == "Amanhã")
+        self.situacao.setProperty("pausada", bool(r.pausada))
         self.situacao.setToolTip(self._dica_situacao(r))
-        direita = QVBoxLayout()
-        direita.setSpacing(6)
-        direita.addWidget(self.valor, 0, Qt.AlignmentFlag.AlignRight)
-        direita.addWidget(self.situacao, 0, Qt.AlignmentFlag.AlignRight)
+
 
         self._acoes = self._montar_acoes(r)
         self._corpo = QHBoxLayout(self)
@@ -230,12 +245,34 @@ class LinhaRecorrente(QFrame):
         self._corpo.addWidget(self.simular, 0, Qt.AlignmentFlag.AlignVCenter)
         self._corpo.addWidget(marcador, 0, Qt.AlignmentFlag.AlignVCenter)
         self._corpo.addLayout(textos, 1)
-        self._corpo.addLayout(direita)
+        if grandark:
+            self._corpo.setContentsMargins(0, 3, 0, 3)
+            self.setMinimumHeight(52)
+            self.situacao.setMinimumWidth(135)
+            self.situacao.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            self.valor.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            self.valor.setMinimumWidth(115)
+            self._corpo.addWidget(self.situacao)
+            self._corpo.addWidget(self.valor)
+        else:
+            direita = QVBoxLayout()
+            direita.setSpacing(6)
+            direita.addWidget(self.valor, 0, Qt.AlignmentFlag.AlignRight)
+            direita.addWidget(self.situacao, 0, Qt.AlignmentFlag.AlignRight)
+            self._corpo.addLayout(direita)
         self._corpo.addWidget(self._acoes, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.botao_reativar = _acao("Reativar")
         self.botao_reativar.clicked.connect(lambda: self.reativar.emit(self.id_recorrente))
         self.botao_reativar.setVisible(not r.ativa)
         self._corpo.addWidget(self.botao_reativar, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+    def enterEvent(self, evento):
+        super().enterEvent(evento)
+        self.destaque.emit(self.id_recorrente)
+
+    def leaveEvent(self, evento):
+        super().leaveEvent(evento)
+        self.destaque.emit(None)
 
     @staticmethod
     def _texto_historico(r) -> str:
@@ -290,11 +327,18 @@ class LinhaRecorrente(QFrame):
         return acoes
 
     def pedir_encerramento(self) -> None:
+        if tema.modo_atual == "grandark":
+            self.situacao.hide()
+            self.valor.hide()
+            self.simular.hide()
         self.botao_menu.setVisible(False)
         self._confirmar.setVisible(True)
 
     def cancelar_encerramento(self) -> None:
         self._confirmar.setVisible(False)
+        if tema.modo_atual == "grandark":
+            self.situacao.show()
+            self.valor.show()
         self.botao_menu.setVisible(True)
 
     @property
@@ -327,7 +371,18 @@ class AbaRecorrentes(QScrollArea):
         m = 3 * tema.ESPACO
         coluna.setContentsMargins(m, m, m, m)
         coluna.setSpacing(m)
-        coluna.addWidget(self._montar_numeros())
+        self._classico = self._montar_numeros()
+        coluna.addWidget(self._classico)
+        self._topo = QWidget()
+        self._topo.setObjectName("TopoCiclos")
+        self._titulo = _rotulo("Assinaturas e fixos", "TituloCiclos")
+        self._acoes = QHBoxLayout(self._topo)
+        self._acoes.setContentsMargins(0, 0, 0, 0)
+        self._acoes.addWidget(self._titulo)
+        self._acoes.addStretch()
+        coluna.addWidget(self._topo)
+        self.ciclos = ResumoCiclos()
+        coluna.addWidget(self.ciclos)
         self._corpo = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self._corpo.setSpacing(m)
         self._corpo.addWidget(self._montar_lista(), 2, Qt.AlignmentFlag.AlignTop)  # não estica com a coluna ao lado
@@ -337,7 +392,13 @@ class AbaRecorrentes(QScrollArea):
         coluna_lateral.setSpacing(m)
         coluna_lateral.addWidget(self._montar_proximos())
         coluna_lateral.addWidget(self._montar_categorias())
+        self.agenda = AgendaCiclos()
+        self.categorias = CategoriasCiclos()
+        coluna_lateral.addWidget(self.agenda)
+        coluna_lateral.addWidget(self.categorias)
+        self._lateral = lateral
         self._corpo.addWidget(lateral, 1, Qt.AlignmentFlag.AlignTop)
+        self._grandark = None
         coluna.addLayout(self._corpo)
         coluna.addStretch(1)
         self.setWidget(conteudo)
@@ -373,7 +434,16 @@ class AbaRecorrentes(QScrollArea):
     def _montar_lista(self) -> Cartao:
         self.filtro = Segmentado(list(OPCOES_FILTRO), "Ambos")
         self.filtro.escolhido.connect(lambda _o: self.recarregar())
-        self._cartao_lista = Cartao("Assinaturas e fixos", acao=self.filtro)
+        self._contador = _rotulo("", "ContagemCiclos")
+        escolha = QWidget()
+        opcoes = QHBoxLayout(escolha)
+        opcoes.setContentsMargins(0, 0, 0, 0)
+        opcoes.addWidget(self.filtro)
+        opcoes.addWidget(self._contador)
+        self._cartao_lista = Cartao("Assinaturas e fixos", acao=escolha)
+        self._icone_lista = _rotulo("", "IconeLista")
+        self._icone_lista.setPixmap(logos.pixmap_de_contorno(logos.interface("repeat"), LILAS, 22))
+        self._cartao_lista.layout().itemAt(0).layout().insertWidget(0, self._icone_lista)
         self._lista = QVBoxLayout()
         self._lista.setSpacing(0)
         self._cartao_lista.corpo.addWidget(self._montar_simulacao())
@@ -421,6 +491,9 @@ class AbaRecorrentes(QScrollArea):
     def simular(self, ligar: bool) -> None:
         """Liga/desliga a simulação. Desligar limpa as marcas: simular nunca muda os dados."""
         self._simulando = ligar
+        self._dispor(self.viewport().width())
+        if self._grandark:
+            self.verticalScrollBar().setValue(0)
         self._cancelar.clear()
         self.recarregar()
 
@@ -429,9 +502,15 @@ class AbaRecorrentes(QScrollArea):
         self._carregar_simulacao()
 
     def _carregar_simulacao(self) -> None:
-        self.barra_simulacao.setVisible(self._simulando)
+        self.barra_simulacao.setVisible(self._simulando and not self._grandark)
+        self._contador.setVisible(self._simulando and self._grandark)
+        self.filtro.setVisible(not (self._simulando and self._grandark))
+        self.botao_sair_simulacao.setVisible(self._simulando)
+        self.botao_meta.setVisible(self._simulando)
         self.botao_simular.setVisible(not self._simulando)  # na simulação, quem sai dela é o botão da barra
         if not self._simulando:
+            if self._grandark:
+                self._atualizar_ciclos()
             return
         e = recorrentes.economia(self.conn, self._hoje(), self._cancelar)
         self._economia = e
@@ -447,6 +526,8 @@ class AbaRecorrentes(QScrollArea):
             + "simulação: nada é cancelado de verdade"
         )
         self.botao_meta.setEnabled(bool(e["nomes"]))
+        if self._grandark:
+            self._atualizar_ciclos()
 
     def _guardar_economia(self) -> None:
         e = self._economia
@@ -461,11 +542,19 @@ class AbaRecorrentes(QScrollArea):
     def recarregar(self) -> None:
         hoje = self._hoje()
         filtro = self.filtro_atual
-        self._carregar_numeros(hoje, filtro)
+        self._aplicar_tema()
+        if not self._grandark:
+            self._carregar_numeros(hoje, filtro)
         todas = recorrentes.listar(self.conn, hoje, filtro, incluir_encerradas=True)
         ativas = todas[todas["ativa"]]
         encerradas = todas[~todas["ativa"]]
 
+        if self._grandark:
+            self._saidas = ativas[ativas["valor_centavos"] < 0]
+            self._despesas = self._saidas[~self._saidas["pausada"]]
+            self._entradas = recorrentes.resumo(self.conn, hoje, "ambos")["entradas_por_mes"]
+            self._cancelar.intersection_update(self._despesas["id"])
+            self.ciclos.destacar(None)
         self._esvaziar()
         for _conta_id, grupo in ativas.groupby("conta_id", sort=False):
             self._lista.addWidget(self._montar_grupo(grupo))
@@ -484,6 +573,71 @@ class AbaRecorrentes(QScrollArea):
         )
         self._cartao_lista.subtitulo.setText("" if not ativas.empty else "Nada ativo por enquanto")
         self._cartao_lista.subtitulo.setVisible(ativas.empty)
+
+    def _atualizar_ciclos(self):
+        hoje = self._hoje()
+        ativas = self._despesas
+        restantes = ativas[~ativas["id"].isin(self._cancelar)]
+        mensal = int(-ativas["valor_centavos"].sum())
+        if self._simulando:
+            economia = self._economia["mensal"]
+            nomes = self._economia["nomes"]
+            self._contador.setText(_contagem(len(nomes), "selecionada", "selecionadas"))
+            valores = economia, economia * 12, mensal - economia
+            rotulos = "Economia mensal", "Economia anual", "Novo gasto mensal"
+            peso = f"{economia / self._entradas:.1%} das entradas fixas".replace(".", ",") if self._entradas else "Em 12 meses"
+            apoios = "Simulação · nada será cancelado", peso, "Sem " + _juntar(nomes, 2) if nomes else "Marque as despesas"
+        else:
+            pagas = int((ativas["situacao_mes"] == "cobrada").sum())
+            pausadas = len(self._saidas) - len(ativas)
+            valores = mensal, mensal * 12, f"{len(ativas)} de {len(self._saidas)}"
+            rotulos = "Gasto mensal", "Gasto anual", "Despesas ativas"
+            peso = f"{mensal / self._entradas:.0%} das entradas fixas" if self._entradas else "Em 12 meses"
+            apoios = (f"{pagas} de {len(ativas)} pagas neste mês" if len(ativas) else "Sem despesas ativas",
+                      peso, _contagem(pausadas, "pausada", "pausadas") if pausadas else "Nenhuma pausada")
+        self.ciclos.definir(list(ativas["id"]), self._cancelar, valores, rotulos, apoios, self._simulando)
+        self.agenda.definir(recorrentes.agenda(restantes, hoje), hoje, self._simulando)
+        # Mantém as cores e as categorias zeradas ao marcar e desmarcar despesas.
+        categorias = ativas["categoria"].fillna("A categorizar")
+        totais = (-ativas["valor_centavos"]).groupby(categorias).sum().sort_values(ascending=False)
+        simulados = (-restantes["valor_centavos"]).groupby(categorias).sum()
+        nomes = [nome for nome in totais.index if nome != "Outros"][:5]
+        valores = {nome: int(simulados.get(nome, 0)) for nome in nomes}
+        if len(totais) > len(nomes):
+            valores["Outros"] = int(simulados.sum()) - sum(valores.values())
+        self.categorias.definir(valores, self._simulando)
+
+    def _aplicar_tema(self):
+        ativo = tema.modo_atual == "grandark"
+        if ativo == self._grandark:
+            return
+        self._grandark = ativo
+        self.setObjectName("AssinaturasGrandark")
+        self._classico.setVisible(not ativo)
+        for widget in (self._topo, self.ciclos, self.agenda, self.categorias, self._icone_lista):
+            widget.setVisible(ativo)
+        self._cartao_lista.titulo.setText("Recorrências" if ativo else "Assinaturas e fixos")
+        self._cartao_lista.titulo.setMinimumHeight(34 if ativo else 0)
+        self._cartao_lista.layout().setContentsMargins(*((26, 18, 26, 14) if ativo else (tema.PADDING_CARTAO,) * 4))
+        self._cartao_lista.layout().setSpacing(7 if ativo else 16)
+        self._cartao_proximos.hide()
+        self._cartao_categorias.hide()
+        espaco = 20 if ativo else 3 * tema.ESPACO
+        self._corpo.setSpacing(espaco)
+        self._lateral.layout().setSpacing(espaco)
+        self.widget().layout().setSpacing(espaco)
+        if ativo:
+            for botao in (self.botao_simular, self.botao_sair_simulacao, self.botao_meta):
+                self._acoes.addWidget(botao)
+            self.botao_simular.setIcon(icone("scissors", tema.BOTAO_TEXTO))
+            self.botao_meta.setIcon(icone("pig-money", tema.BOTAO_TEXTO))
+        elif self._acoes.indexOf(self.botao_simular) >= 0:
+            self._anual.adicionar(self.botao_simular)
+            self.barra_simulacao.layout().addWidget(self.botao_meta)
+            self.barra_simulacao.layout().addWidget(self.botao_sair_simulacao)
+            self.botao_simular.setIcon(QIcon())
+            self.botao_meta.setIcon(QIcon())
+        self._dispor(self.viewport().width())
 
     def _carregar_numeros(self, hoje: date, filtro: str) -> None:
         r = recorrentes.resumo(self.conn, hoje, filtro)
@@ -533,9 +687,21 @@ class AbaRecorrentes(QScrollArea):
 
         cabecalho = QHBoxLayout()
         cabecalho.setContentsMargins(tema.ESPACO, tema.ESPACO, tema.ESPACO, 4)
-        titulo = _rotulo(nome or grupo.iloc[0]["conta"], "GrupoNome")
+        if self._grandark:
+            cabecalho.setContentsMargins(0, 5, 0, 6)
+            cabecalho.setSpacing(8)
+            coluna.setSpacing(1)
+            coluna.setContentsMargins(0, 0, 0, 5)
+            simbolo = QLabel()
+            tipo = "credit-card" if grupo.iloc[0]["conta_tipo"] == "cartao" else "building-bank"
+            simbolo.setPixmap(logos.pixmap_de_contorno(logos.interface(tipo), tema.TEXTO_APAGADO, 16))
+            cabecalho.addWidget(simbolo)
+        titulo = RotuloElidido(nome or grupo.iloc[0]["conta"], "GrupoNome") if self._grandark else _rotulo(nome or grupo.iloc[0]["conta"], "GrupoNome")
         cabecalho.addWidget(titulo)
-        cabecalho.addStretch(1)
+        if self._grandark:
+            cabecalho.setStretch(1, 1)
+        else:
+            cabecalho.addStretch(1)
         if nome is None:
             subtotal = _rotulo(_subtotal(grupo), "GrupoSubtotal")
             cabecalho.addWidget(subtotal)
@@ -547,6 +713,11 @@ class AbaRecorrentes(QScrollArea):
 
         for r in grupo.itertuples():
             linha = LinhaRecorrente(r, self._simulando, int(r.id) in self._cancelar)
+            if self._grandark:
+                linha.destaque.connect(self.ciclos.destacar)
+                if self._simulando:
+                    linha._acoes.hide()
+                    linha.botao_reativar.hide()
             linha.marcada.connect(self._marcar)
             linha.editar.connect(self.editar)
             linha.alternar_pausa.connect(self.alternar_pausa)
@@ -607,11 +778,24 @@ class AbaRecorrentes(QScrollArea):
         return self.findChildren(LinhaRecorrente)
 
     def resizeEvent(self, evento) -> None:
-        estreita = evento.size().width() < LARGURA_LADO_A_LADO
+        self._dispor(evento.size().width())
+        super().resizeEvent(evento)
+
+    def _dispor(self, largura):
+        estreita = largura < LARGURA_LADO_A_LADO
+        if self._grandark:
+            margem = margem_lateral(largura)
+            self.widget().layout().setContentsMargins(margem, 25, margem, 40)
+            self.ciclos.setFixedHeight(285 if largura - 2 * margem < 970 else 170)
+            self._titulo.setVisible(largura >= 760 or not self._simulando)
+        else:
+            self.widget().layout().setContentsMargins(*([3 * tema.ESPACO] * 4))
+        pesos = (13, 8) if self._grandark else (2, 1)
+        for i, peso in enumerate(pesos):
+            self._corpo.setStretch(i, 0 if estreita else peso)
         direcao = QBoxLayout.Direction.TopToBottom if estreita else QBoxLayout.Direction.LeftToRight
         if self._corpo.direction() != direcao:
             self._corpo.setDirection(direcao)
-        super().resizeEvent(evento)
 
 
 def _juntar(nomes: list[str], maximo: int = 3) -> str:

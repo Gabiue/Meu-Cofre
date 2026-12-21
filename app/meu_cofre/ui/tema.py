@@ -470,4 +470,30 @@ def _qss_grandark() -> str:
 #InicioGrandark #ItemDescricao, #InicioGrandark #ItemValor {{ font-size: 15px; font-weight: 400; }}
 #InicioGrandark #ItemValor[entrada="true"] {{ color: {MENTA}; }}
 #InicioGrandark #ItemData {{ color: {TEXTO_APAGADO}; font-size: 13px; }}
+
+#AssinaturasGrandark #TituloCiclos {{ font-size: 27px; font-weight: 500; }}
+#AssinaturasGrandark #ContagemCiclos {{ font-size: 15px; font-weight: 500; color: {LIMAO}; }}
+#AssinaturasGrandark #Cartao {{ background: #1c1e25; border: none; border-radius: 19px; }}
+#AssinaturasGrandark #CartaoTitulo {{ font-size: 20px; font-weight: 500; }}
+#AssinaturasGrandark #Segmentado {{ background: #131719; border-radius: 15px; border: 1px solid transparent; }}
+#AssinaturasGrandark #Segmentado:focus {{ border-color: {LIMAO}; }}
+#AssinaturasGrandark #SegmentadoOpcao {{ font-size: 14px; font-weight: 400; padding: 0 15px; }}
+#AssinaturasGrandark #SegmentadoOpcao:checked {{ color: {LIMAO}; background: #343a31; border: none; border-radius: 12px; }}
+#AssinaturasGrandark #GrupoNome {{ font-size: 14px; color: #bcbdd0; font-weight: 500; }}
+#AssinaturasGrandark #GrupoSubtotal, #AssinaturasGrandark #ItemDetalhe {{ font-size: 13px; color: #9fa3b5; font-weight: 400; }}
+#AssinaturasGrandark #LinhaRecorrente {{ border-radius: 0; border-bottom: 1px solid #30323c; }}
+#AssinaturasGrandark #LinhaRecorrente:hover {{ background: #242732; }}
+#AssinaturasGrandark #ItemMarcador {{ background: #2d303d; border: none; border-radius: 9px; }}
+#AssinaturasGrandark #RecorrenteNome, #AssinaturasGrandark #RecorrenteValor {{ font-size: 16px; font-weight: 500; }}
+#AssinaturasGrandark #RecorrenteValor[entrada="true"] {{ color: {MENTA}; }}
+#AssinaturasGrandark #Pilula {{ font-size: 14px; font-weight: 400; }}
+#AssinaturasGrandark #Pilula[amanha="true"] {{ color: {LIMAO}; }}
+#AssinaturasGrandark #Pilula[pausada="true"] {{ background: transparent; color: #d2b3ee; border: none; }}
+#AssinaturasGrandark #Marcador::indicator:checked {{ background: {LIMAO}; border-color: {LIMAO}; }}
+#AssinaturasGrandark #TopoCiclos QPushButton {{ font-size: 14px; font-weight: 500; padding: 0 16px; min-height: 34px; border-radius: 17px; }}
+#AssinaturasGrandark #TopoCiclos #BotaoLink {{ background: {LIMAO}; color: {BOTAO_TEXTO}; border: 1px solid {LIMAO}; }}
+#AssinaturasGrandark #TopoCiclos #BotaoLink:hover {{ background: {BOTAO_HOVER}; }}
+#AssinaturasGrandark #TopoCiclos #BotaoSecundario {{ background: #1d2027; border: none; }}
+#AssinaturasGrandark #TopoCiclos QPushButton:focus {{ border: 1px solid {MENTA}; }}
+#AssinaturasGrandark #TopoCiclos QPushButton:disabled {{ background: #343a31; color: #acb39d; border: none; }}
 """

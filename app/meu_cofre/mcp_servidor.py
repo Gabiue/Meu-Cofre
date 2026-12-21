@@ -384,6 +384,60 @@ def registrar_transferencia(
         return gravacao_ia.gravar(conn, "registrar_transferencia", resumo, aplicar, confirmar)
 
 
+@mcp.tool()
+def registrar_operacao_rv(
+    ticker: str, operacao: str, quantidade: float | None = None, preco: str | None = None, taxas: str = "0",
+    valor: str | None = None, data: str | None = None, conta: str | None = None, tipo: str | None = None,
+    confirmar: bool = False,
+) -> dict:
+    """Registra uma operação de ação ou FII, igual ao app. `operacao`: compra, venda, dividendo, jcp ou rendimento.
+    Compra e venda: `quantidade` (cotas), `preco` (por cota, em reais) e `taxas` (corretagem, em reais). Provento:
+    `valor` recebido, em reais. `data`: AAAA-MM-DD (padrão: hoje). `conta`: nome da conta corrente de onde sai (compra)
+    ou pra onde vai (venda, provento) o dinheiro; sem ela só a posição muda. Ticker que ainda não está na carteira só
+    entra por compra, com `tipo` acao ou fii. Funciona em dois passos: chame SEM `confirmar` pra ver a prévia (nada é
+    gravado), mostre ao usuário e só depois que ele concordar chame de novo com os MESMOS argumentos mais
+    `confirmar=True`. Desfaz com `desfazer_ultima_operacao_da_ia`."""
+    dia = date.fromisoformat(data) if data else date.today()
+    ticker = ticker.strip().upper()
+    negocio = operacao in ("compra", "venda")
+    if not negocio and operacao not in renda_variavel.TIPOS_PROVENTO:
+        raise ValueError("`operacao` precisa ser compra, venda, dividendo, jcp ou rendimento.")
+    if negocio and (quantidade is None or preco is None):
+        raise ValueError("Compra e venda precisam de `quantidade` e `preco`.")
+    if not negocio and valor is None:
+        raise ValueError("Provento precisa de `valor`.")
+
+    def aplicar(conn: sqlite3.Connection) -> dict:
+        linha = conn.execute("SELECT id FROM ativos WHERE ticker = ?", (ticker,)).fetchone()
+        if linha:
+            ativo_id = linha["id"]
+        elif operacao != "compra":
+            raise ValueError(f"{ticker} não está na carteira. Use a ferramenta `carteira` pra ver os tickers.")
+        elif tipo not in investimentos.TIPOS_RV:
+            raise ValueError(f"{ticker} ainda não está na carteira: informe `tipo` (acao ou fii) pra cadastrar.")
+        else:
+            ativo_id = investimentos.criar(conn, date.today(), nome=ticker, tipo=tipo, ticker=ticker)
+        conta_id = _id_da_conta(conn, conta) if conta else None
+        if negocio:
+            registrar = renda_variavel.comprar if operacao == "compra" else renda_variavel.vender
+            registrar(conn, ativo_id, dia, quantidade, lanc.para_centavos(preco), lanc.para_centavos(taxas), conta_id)
+        else:
+            renda_variavel.registrar_provento(conn, ativo_id, operacao, dia, lanc.para_centavos(valor), conta_id)
+        p = renda_variavel.posicao(conn, ativo_id, max(dia, date.today()))
+        return {
+            "ticker": ticker, "operacao": operacao, "data": dia.isoformat(), "conta": conta, "ativo_novo": linha is None,
+            "posicao": {
+                "quantidade": p["quantidade"], "custo": _din(p["custo"]),
+                "preco_medio": None if p["preco_medio"] is None else _din(round(p["preco_medio"])),
+                "realizado": _din(p["realizado"]), "proventos_total": _din(p["proventos_total"]),
+            },
+        }
+
+    detalhe = f"{quantidade:g} x R$ {preco}" if negocio else f"R$ {valor}"
+    with _banco_rw() as conn:
+        return gravacao_ia.gravar(conn, "registrar_operacao_rv", f"{operacao} {ticker} {detalhe}", aplicar, confirmar)
+
+
 def main() -> None:
     mcp.run()
 

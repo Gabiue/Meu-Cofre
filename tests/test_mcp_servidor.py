@@ -7,6 +7,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 
 from meu_cofre import lancamentos as lanc, mcp_servidor as srv, relatorios
 
@@ -72,6 +73,22 @@ def test_ferramentas_listadas():
                      "operacoes_da_ia", "desfazer_ultima_operacao_da_ia", "importar_extrato",
                      "registrar_lancamento", "registrar_transferencia", "registrar_operacao_rv"}
 
+
+
+def test_erro_de_validacao_chega_pelo_protocolo(monkeypatch, tmp_path):
+    monkeypatch.setenv("MEU_COFRE_DB", str(tmp_path / "nao-existe.db"))
+    with pytest.raises(ToolError, match="Banco não encontrado"):
+        asyncio.run(srv.mcp.call_tool("contas", {}))
+
+
+def test_bug_continua_generico_pelo_protocolo(monkeypatch):
+    def quebra():
+        raise KeyError("detalhe interno")
+
+    monkeypatch.setattr(srv, "_banco", quebra)
+    with pytest.raises(ToolError) as erro:
+        asyncio.run(srv.mcp.call_tool("contas", {}))
+    assert "detalhe interno" not in str(erro.value)
 
 def test_conexao_somente_leitura(demo):
     with srv._banco() as conn, pytest.raises(sqlite3.OperationalError, match="readonly"):

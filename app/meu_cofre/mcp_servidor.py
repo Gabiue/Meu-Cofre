@@ -5,12 +5,14 @@ não existe ou é de outra versão, falha pedindo pra abrir o app.
 Dinheiro sai como {"centavos": int, "brl": "R$ 1.234,56"}; negativo = saída. Datas em ISO.
 """
 
+import functools
 import sqlite3
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 from meu_cofre import (
     cadastros, config, faturas as mod_faturas, gravacao_ia, importar_ofx, importar_pdf_caixa, investimentos, lancamentos as lanc,
@@ -18,6 +20,21 @@ from meu_cofre import (
 )
 
 mcp = MCPServer("meu-cofre")
+
+
+def _ferramenta(fn):
+    """Registra `fn` no servidor. O SDK só mostra ao cliente a mensagem de `ToolError` (o resto vira um genérico
+    "Error executing tool"), então os erros de validação do app viram `ToolError` com a mesma mensagem. Chamar `fn`
+    direto continua levantando o erro original."""
+    @functools.wraps(fn)
+    def com_mensagem(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except (ValueError, RuntimeError) as e:
+            raise ToolError(str(e)) from e
+
+    mcp.tool()(com_mensagem)
+    return fn
 
 
 @contextmanager
@@ -81,7 +98,7 @@ def _id_da_categoria(conn: sqlite3.Connection, nome: str) -> int:
     return id_
 
 
-@mcp.tool()
+@_ferramenta
 def contas() -> list[dict]:
     """Contas ativas com tipo e saldo de hoje. Cartão de crédito mostra a dívida em aberto (positiva, parcelas futuras
     incluídas); as demais mostram o saldo (negativo = no vermelho)."""
@@ -101,7 +118,7 @@ def contas() -> list[dict]:
         ]
 
 
-@mcp.tool()
+@_ferramenta
 def resumo_do_mes(ano: int | None = None, mes: int | None = None) -> dict:
     """Panorama do mês (padrão: o mês de hoje). `em_conta`, `devo` (limite usado nos cartões) e `livre_ate_fim_do_mes`
     são sempre os de hoje. `entradas`/`saidas` do mês excluem transferências (saídas em valor positivo); `sobra` =
@@ -123,7 +140,7 @@ def resumo_do_mes(ano: int | None = None, mes: int | None = None) -> dict:
         }
 
 
-@mcp.tool()
+@_ferramenta
 def lancamentos(inicio: str, fim: str, conta: str | None = None, texto: str | None = None, limite: int = 500) -> dict:
     """Lançamentos entre `inicio` e `fim` (AAAA-MM-DD, inclusive), do mais recente ao mais antigo. `conta`: nome exato
     da conta (opcional). `texto`: trecho da descrição, sem distinguir maiúsculas nem acentos (opcional). Valor
@@ -145,7 +162,7 @@ def lancamentos(inicio: str, fim: str, conta: str | None = None, texto: str | No
     return {"total": len(df), "itens": itens}
 
 
-@mcp.tool()
+@_ferramenta
 def gastos_por_categoria(ano: int, mes: int) -> list[dict]:
     """Gastos do mês por categoria, sem transferências, maior primeiro. `valor` é positivo (quanto saiu)."""
     with _banco() as conn:
@@ -153,7 +170,7 @@ def gastos_por_categoria(ano: int, mes: int) -> list[dict]:
     return [{"categoria": r.categoria, "natureza": r.natureza, "valor": _din(int(r.centavos))} for r in df.itertuples()]
 
 
-@mcp.tool()
+@_ferramenta
 def faturas() -> list[dict]:
     """Faturas de todos os cartões ativos (da mais antiga à mais nova, as futuras incluídas). `situacao`: aberta,
     fechada, parcial, paga ou futura. `total` positivo = a pagar; `restante` = o que falta pagar."""
@@ -171,7 +188,7 @@ def faturas() -> list[dict]:
         return saida
 
 
-@mcp.tool()
+@_ferramenta
 def carteira() -> dict:
     """Investimentos de hoje: `patrimonio` (total guardado), `renda_fixa` (renda fixa, Tesouro e caixinhas das metas, com
     aplicado, valor atual e rendimento) e `renda_variavel` (ações e FIIs, com quantidade, custo, cotação, valor atual
@@ -209,7 +226,7 @@ def carteira() -> dict:
         conn.close()
 
 
-@mcp.tool()
+@_ferramenta
 def a_categorizar() -> list[dict]:
     """Lançamentos sem categoria (fila do "A categorizar"), mais recentes primeiro. Transferências e investimentos
     ficam de fora. Valor negativo = saída."""
@@ -221,7 +238,7 @@ def a_categorizar() -> list[dict]:
     ]
 
 
-@mcp.tool()
+@_ferramenta
 def operacoes_da_ia() -> list[dict]:
     """Últimas gravações feitas pela IA neste banco (mais recente primeiro), com data, ferramenta, resumo e se foi
     desfeita. Toda ferramenta que grava funciona em dois passos: chame sem `confirmar` pra ver a prévia (nada é
@@ -230,7 +247,7 @@ def operacoes_da_ia() -> list[dict]:
         return gravacao_ia.operacoes(conn)
 
 
-@mcp.tool()
+@_ferramenta
 def desfazer_ultima_operacao_da_ia() -> dict:
     """Desfaz a última gravação da IA restaurando o backup feito antes dela. Só funciona se nada mudou no banco
     depois (nem pelo app); senão recusa e o usuário precisa corrigir pelo app. Peça a confirmação do usuário antes."""
@@ -264,7 +281,7 @@ def _descrever_previa(conn: sqlite3.Connection, previa: importar_ofx.Previa) -> 
     }
 
 
-@mcp.tool()
+@_ferramenta
 def importar_extrato(
     arquivo: str, conta: str | None = None, escolhas: dict[int, int | bool | None] | None = None,
     ajustar_saldo: bool = True, confirmar: bool = False,
@@ -318,7 +335,7 @@ def _linhas(conn: sqlite3.Connection, ids: list[int]) -> list[dict]:
     ]
 
 
-@mcp.tool()
+@_ferramenta
 def registrar_lancamento(
     valor: str, descricao: str, metodo: str, conta: str | None = None, categoria: str | None = None,
     entrada: bool = False, data: str | None = None, parcelas: int = 1, confirmar: bool = False,
@@ -359,7 +376,7 @@ def registrar_lancamento(
         return gravacao_ia.gravar(conn, "registrar_lancamento", resumo, aplicar, confirmar)
 
 
-@mcp.tool()
+@_ferramenta
 def registrar_transferencia(
     valor: str, origem: str, destino: str, data: str | None = None, descricao: str = "", confirmar: bool = False,
 ) -> dict:
@@ -384,7 +401,7 @@ def registrar_transferencia(
         return gravacao_ia.gravar(conn, "registrar_transferencia", resumo, aplicar, confirmar)
 
 
-@mcp.tool()
+@_ferramenta
 def registrar_operacao_rv(
     ticker: str, operacao: str, quantidade: float | None = None, preco: str | None = None, taxas: str = "0",
     valor: str | None = None, data: str | None = None, conta: str | None = None, tipo: str | None = None,

@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 from meu_cofre import lancamentos as lanc
 from meu_cofre import recorrentes as rec
 from meu_cofre.ui import tema
-from meu_cofre.ui.aba_recorrentes import AbaRecorrentes, proximas_cobrancas, texto_situacao
+from meu_cofre.ui.aba_recorrentes import LARGURA_LADO_A_LADO, AbaRecorrentes, proximas_cobrancas, texto_situacao
 from meu_cofre.ui.dialogo_lancamento import DialogoLancamento
 from meu_cofre.ui.dialogo_recorrente import DialogoRecorrente
 from meu_cofre.ui.janela import JanelaPrincipal
@@ -550,3 +550,130 @@ def test_guardar_economia_abre_a_meta_preenchida_na_aba_metas(app, conn, varias)
     d = j.aba_metas.dialogo
     assert j.aba_atual == "metas" and d is not None and d.meta_id is None
     assert d.nome.text() == "Economia: Vídeo" and d.valor.text() == "478,80"
+
+
+@pytest.fixture
+def grandark(app, conn, monkeypatch):
+    monkeypatch.setenv("MEU_COFRE_SCREENSHOT", "1")
+    tema.aplicar_tema(app, "grandark")
+    janela = _janela(conn, (1440, 900))
+    janela.mostrar_aba("recorrentes")
+    app.processEvents()
+    yield janela
+    janela.close()
+    janela.deleteLater()
+    tema.aplicar_tema(app, "claro")
+
+
+def test_ciclos_simula_sem_gravar_e_restaura_agenda(app, conn, varias, grandark):
+    aba = grandark.aba_recorrentes
+    antes = conn.total_changes
+    original = aba.agenda.itens
+    assert aba.ciclos.valores == (156180, 1874160, "3 de 3")
+    assert aba.categorias.valores == {"Moradia": 150000, "Assinaturas": 6180}
+    assert len(aba.ciclos.ids) == 3 and not aba.ciclos.pulso.isActive()
+    aba.botao_simular.click()
+    assert not aba.filtro.isVisible() and not aba.botao_meta.isEnabled()
+    for linha in aba.linhas():
+        if linha.nome.texto() in ("Música", "Vídeo"):
+            linha.simular.click()
+        if linha.nome.texto() == "Salário":
+            assert linha.simular.isHidden()
+    assert aba.ciclos.valores == (6180, 74160, 150000)
+    assert len(aba.ciclos.marcadas) == 2
+    assert aba.categorias.valores == {"Moradia": 150000, "Assinaturas": 0}
+    assert len(aba.agenda.itens) == 5 and {nome for _, nome, _ in aba.agenda.itens} == {"Aluguel"}
+    pedidos = []
+    aba.criar_meta.connect(lambda *args: pedidos.append(args))
+    aba.botao_meta.click()
+    assert pedidos[0][1:] == (74160, 6180)
+    grandark.aba_metas.dialogo.reject()
+    grandark.mostrar_aba("recorrentes")
+    aba.botao_sair_simulacao.click()
+    assert aba.filtro.isVisible() and aba.agenda.itens == original
+    assert not aba.ciclos.marcadas and conn.total_changes == antes
+
+
+def test_ciclos_filtro_e_todas_as_despesas_marcadas(conn, varias, grandark):
+    aba = grandark.aba_recorrentes
+    aba.filtro.clicar("Assinaturas")
+    aba.simular(True)
+    for linha in aba.linhas():
+        linha.simular.click()
+    assert aba.ciclos.valores == (6180, 74160, 0)
+    assert aba.categorias.valores == {"Assinaturas": 0} and not aba.agenda.itens
+    assert not aba.categorias.grab().isNull()
+    rid = aba.linhas()[0].id_recorrente
+    rec.pausar(conn, rid, HOJE)
+    aba.recarregar()
+    assert rid not in aba.ciclos.marcadas and rid not in aba.ciclos.ids
+    assert aba.ciclos.valores == (3990, 47880, 0)
+
+
+def test_ciclos_vazio_e_troca_de_tema_durante_simulacao(app, grandark):
+    aba = grandark.aba_recorrentes
+    assert aba._vazio.isVisible() and not aba.ciclos.ids
+    assert not aba.agenda.itens and not aba.categorias.valores
+    aba.simular(True)
+    for modo in ("escuro", "grandark", "claro", "grandark"):
+        grandark.escolher_tema(modo)
+        app.processEvents()
+        assert aba.ciclos.isVisible() == (modo == "grandark")
+        assert aba.barra_simulacao.isVisible() == (modo != "grandark")
+        assert aba.botao_sair_simulacao.isVisible() and not aba.botao_meta.isEnabled()
+    aba.botao_sair_simulacao.click()
+    assert aba.botao_simular.isVisible()
+
+
+def test_ciclos_largura_filtros_e_confirmacao(app, varias, grandark):
+    aba = grandark.aba_recorrentes
+    for largura in (640, 760, 940, 1100, 1280, 1440, 1920):
+        grandark.resize(largura, 640)
+        app.processEvents()
+        assert aba.horizontalScrollBar().maximum() == 0
+        assert aba.ciclos.width() <= aba.viewport().width()
+        assert (aba._lateral.y() == aba._cartao_lista.y()) == (aba.viewport().width() >= LARGURA_LADO_A_LADO)
+        linha = aba.linhas()[0]
+        linha.pedir_encerramento()
+        app.processEvents()
+        assert aba.horizontalScrollBar().maximum() == 0
+        linha.cancelar_encerramento()
+        aba.simular(True)
+        app.processEvents()
+        assert aba.horizontalScrollBar().maximum() == 0 and aba.botao_sair_simulacao.isVisible()
+        aba.simular(False)
+
+
+def test_ciclos_movimento_e_pausa_ao_sair(app, conn, varias, monkeypatch):
+    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtGui import QEnterEvent, QHoverEvent
+
+    monkeypatch.delenv("MEU_COFRE_SCREENSHOT", raising=False)
+    tema.aplicar_tema(app, "grandark")
+    j = _janela(conn)
+    try:
+        aba = j.aba_recorrentes
+        assert not aba.ciclos.pulso.isActive()
+        j.mostrar_aba("recorrentes")
+        app.processEvents()
+        assert aba.ciclos.pulso.isActive() and aba.agenda.pulso.isActive()
+        linha = aba.linhas()[0]
+        # eventos diretos: o hover sintético do offscreen depende das janelas deixadas pelos outros testes
+        centro = QPointF(linha.rect().center())
+        QApplication.sendEvent(linha, QEnterEvent(centro, centro, QPointF(linha.mapToGlobal(linha.rect().center()))))
+        na_janela = QPointF(linha.mapTo(j, linha.rect().center()))
+        QApplication.sendEvent(j, QHoverEvent(QEvent.Type.HoverMove, na_janela, na_janela, na_janela))
+        app.processEvents()
+        assert aba.ciclos.destaque == linha.id_recorrente
+        assert aba.ciclos.destino.x() < 0
+        aba.simular(True)
+        aba.linhas()[0].simular.click()
+        for painel in (aba.ciclos, aba.categorias):
+            painel.animacao.setCurrentTime(100)
+            assert 0 < painel.animacao.currentValue() < 1
+        j.mostrar_aba("inicio")
+        assert not aba.ciclos.pulso.isActive() and not aba.agenda.pulso.isActive()
+        assert aba.ciclos._interpolar() == aba.ciclos.valores
+    finally:
+        j.close()
+        tema.aplicar_tema(app, "claro")

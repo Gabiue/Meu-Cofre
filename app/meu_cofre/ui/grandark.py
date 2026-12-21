@@ -1,15 +1,16 @@
 """Navegação e gráfico do tema opcional Grandark."""
 
-from math import exp, sin
+from random import Random
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QIcon, QLinearGradient, QPainter, QPen
+from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QToolTip, QWidget
 
 from meu_cofre.lancamentos import formatar_brl
 from meu_cofre.relatorios import ResumoMes
 from meu_cofre.ui import logos, tema
-from meu_cofre.ui.componentes import BotaoIcone, BotaoMenu, NumeroDestaque
+from meu_cofre.ui.componentes import BlocoResposta, BotaoIcone, BotaoMenu, NumeroDestaque
+from meu_cofre.ui.orbita import Orbita
 from meu_cofre.ui.graficos import MESES_CURTOS, brl_curto, ticks_bonitos
 
 
@@ -91,54 +92,97 @@ class BarraGrandark(QWidget):
 
 
 class SaldoInicio(NumeroDestaque):
-    """O detalhe decorativo só ocupa o espaço livre à direita do texto e nunca alarga a coluna."""
+    """O calendário ocupa apenas a sobra à direita do saldo, sem alargar o cartão."""
 
     paisagem = False
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.orbita = Orbita(self)
+        self.orbita.hide()
 
     def largura_paisagem(self) -> int:
         if not self.paisagem or tema.modo_atual != "grandark":
             return 0
-        espaco = self.width() - self.valor.sizeHint().width() - 32
-        largura = min(espaco, int(self.width() * 0.52), 460)
-        return largura if largura >= 180 else 0
+        texto = max(self.valor.sizeHint().width(), self._layout.minimumSize().width())
+        espaco = self.width() - texto - 20
+        return min(176, espaco) if espaco >= 136 else 0
 
-    def paintEvent(self, evento) -> None:
+    def ajustar_orbita(self):
+        lado = self.largura_paisagem()
+        self.orbita.setVisible(lado > 0)
+        if lado:
+            self.orbita.setFixedSize(lado, lado)
+            self.orbita.move(self.width() - lado - 10, (self.height() - lado) // 2)
+            self.orbita.raise_()
+        self.update()
+
+    def resizeEvent(self, evento):
+        super().resizeEvent(evento)
+        self.ajustar_orbita()
+
+
+class ResumoInicio(BlocoResposta):
+    """A faixa superior acompanha o saldo, inclusive com o aviso de relatório ou o título Hoje."""
+
+    def __init__(self, resposta: SaldoInicio, apoios, titulo, acao):
+        super().__init__(resposta, apoios, titulo, acao)
+        self.saldo = resposta
+        self.apoios = apoios
+        rng = Random(413)
+        self.estrelas = [(rng.uniform(-188, 110), rng.uniform(-91, 85), rng.uniform(0.4, 1)) for _ in range(37)]
+
+    def paintEvent(self, evento):
         super().paintEvent(evento)
-        largura = self.largura_paisagem()
-        if not largura:
+        if tema.modo_atual != "grandark":
             return
-
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.translate(self.width() - largura, (self.height() - 120) / 2)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(tema.LIMAO))
-        p.drawEllipse(QPointF(largura * 0.63, 26), 9, 9)
-        p.setBrush(QColor(tema.FUNDO))
-        p.drawEllipse(QPointF(largura * 0.64, 23), 8, 8)
-        for x, y in ((0.19, 43), (0.48, 19), (0.79, 30), (0.85, 16), (0.51, 39)):
-            p.setBrush(QColor(tema.TEXTO_APAGADO))
-            p.drawEllipse(QPointF(largura * x, y), 0.85, 0.85)
+        borda = QPainterPath()
+        borda.addRoundedRect(QRectF(self.rect()), 19, 19)
+        p.setClipPath(borda)
+        fim = self.grade.y() - 22
+        p.fillRect(0, 0, self.width(), fim, QColor("#232633"))
+        if self.grade.colunas() == 3:
+            p.setPen(QPen(QColor("#37434a"), 1))
+            for numero in self.apoios[1:]:
+                x = self.grade.x() + numero.x() - 12
+                p.drawLine(x, self.grade.y() + 2, x, self.grade.geometry().bottom() - 2)
+        anel = self.saldo.orbita
+        if anel.isVisible():
+            p.setClipRect(self.saldo.x() + self.saldo.valor.sizeHint().width() + 12, 0,
+                          self.width(), fim, Qt.ClipOperation.IntersectClip)
+            p.translate(anel.mapTo(self, anel.rect().center()))
+            p.setPen(QPen(QColor("#17c5bef9"), 1))
+            for raio in (112, 140, 170, 202):
+                p.drawEllipse(QPointF(), raio, raio)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#a0e8fff0"))
+            for x, y, r in self.estrelas:
+                p.drawEllipse(QPointF(x, y), r, r)
+            for x, y, cor in ((-127, -41, "#bdb7ed"), (93, 44, tema.LIMAO)):
+                p.setPen(QPen(QColor(cor), 1))
+                p.drawLine(x - 2, y, x + 2, y)
+                p.drawLine(x, y - 4, x, y + 4)
+        p.end()
 
-        # Curvas de nível. O traço se dissolve nas duas bordas e nas linhas da frente.
-        for i in range(20):
-            t = i / 19
-            tinta = QColor(tema.MENTA)
-            tinta.setAlphaF(0.45 * (1 - t) ** 0.75)
-            gradiente = QLinearGradient(0, 0, largura, 0)
-            gradiente.setColorAt(0, Qt.GlobalColor.transparent)
-            gradiente.setColorAt(0.32, tinta)
-            gradiente.setColorAt(0.75, tinta)
-            gradiente.setColorAt(1, Qt.GlobalColor.transparent)
-            p.setPen(QPen(QBrush(gradiente), 0.85))
-            pontos = []
-            for passo in range(121):
-                x = passo / 120
-                pico = 37 * exp(-((x - 0.38 - 0.28 * t) / 0.15) ** 2)
-                serra = 25 * exp(-((x - 0.81 + 0.14 * t) / 0.19) ** 2)
-                y = 79 + 36 * t - (pico + serra + 4 * sin(17 * x - 5 * t)) * (1 - 0.66 * t)
-                pontos.append(QPointF(x * largura, y))
-            p.drawPolyline(pontos)
+
+class IconeTitulo(QWidget):
+    def __init__(self, fluxo: bool):
+        super().__init__()
+        self.fluxo = fluxo
+        self.setFixedSize(22, 22)
+
+    def paintEvent(self, evento):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        cor = "#c7bfef"
+        if self.fluxo:
+            p.drawPixmap(0, 0, logos.pixmap_de_contorno(logos.interface("chart-line"), cor, 22))
+        else:
+            p.setPen(QPen(QColor(cor), 1.55))
+            p.drawEllipse(QPointF(11, 11), 8.3, 8.3)
+            p.drawPolyline([QPointF(11, 6.5), QPointF(11, 11), QPointF(14.5, 13)])
         p.end()
 
 
@@ -241,6 +285,17 @@ class FluxoAcumulado(QWidget):
             p.drawLine(QPointF(pos, plano.top()), QPointF(pos, plano.bottom()))
         for campo, cor in (("entradas", tema.MENTA), ("saidas", tema.LIMAO)):
             pontos = [QPointF(x(i), y(getattr(dia, campo))) for i, dia in enumerate(self.dias)]
+            if n > 1:
+                area = QPainterPath(QPointF(plano.left(), plano.bottom()))
+                for ponto in pontos:
+                    area.lineTo(ponto)
+                area.lineTo(plano.right(), plano.bottom())
+                tinta = QColor(cor)
+                tinta.setAlphaF(0.09)
+                gradiente = QLinearGradient(0, plano.top(), 0, plano.bottom())
+                gradiente.setColorAt(0, tinta)
+                gradiente.setColorAt(1, Qt.GlobalColor.transparent)
+                p.fillPath(area, gradiente)
             p.setPen(QPen(QColor(cor), 2))
             if n > 1:
                 p.drawPolyline(pontos)

@@ -14,7 +14,7 @@ import sqlite3
 from datetime import date
 
 import pandas as pd
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, Qt, Signal
 from PySide6.QtGui import QActionGroup, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QStackedWidget,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
@@ -34,7 +35,6 @@ from meu_cofre import db, lancamentos, recorrentes, relatorio_automatico, relato
 from meu_cofre.lancamentos import formatar_brl, formatar_brl_inteiro, nome_com_final
 from meu_cofre.ui import logos, tema
 from meu_cofre.ui.componentes import (
-    BlocoResposta,
     BotaoIcone,
     BotaoMenu,
     BotaoPrimario,
@@ -55,7 +55,8 @@ from meu_cofre.ui.dialogo_categorias import DialogoCategorias
 from meu_cofre.ui.dialogo_contas import DialogoContas
 from meu_cofre.ui.dialogo_lancamento import DialogoLancamento
 from meu_cofre.ui.dialogo_relatorio import DialogoRelatorio
-from meu_cofre.ui.grandark import BarraGrandark, FluxoAcumulado, LegendaFluxo, SaldoInicio, icone, margem_lateral
+from meu_cofre.ui.grandark import BarraGrandark, FluxoAcumulado, IconeTitulo, LegendaFluxo, ResumoInicio, SaldoInicio, icone, margem_lateral
+from meu_cofre.ui.orbita import Orbita
 from meu_cofre.ui.graficos import (
     MESES_CURTOS,
     OPCAO_FLUXO,
@@ -176,7 +177,7 @@ class JanelaPrincipal(QMainWindow):
 
         self._cartao_painel = self._montar_painel()
         self._cartao_resumo = self._montar_resumo()
-        self.acao_paisagem = ajustes.acao("Paisagem no Início", self._alternar_paisagem)
+        self.acao_paisagem = ajustes.acao("Órbita no Início", self._alternar_paisagem)
         self.acao_paisagem.setCheckable(True)
         self._livre.paisagem = db.ler_preferencia(self.conn, "paisagem_grandark", "1") == "1"
         self.acao_paisagem.setChecked(self._livre.paisagem)
@@ -203,10 +204,16 @@ class JanelaPrincipal(QMainWindow):
         self._dados = QStackedWidget()
         self._dados.setObjectName("InicioGrandark")
         self._dados.addWidget(rolagem)
-        oculto = QLabel("Dados ocultos")
-        oculto.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        oculto = QWidget()
+        centro = QVBoxLayout(oculto)
+        centro.addStretch()
+        self._olho_fechado = Orbita(oculto, privado=True)
+        self._olho_fechado.clicked.connect(self.barra_grandark.olho.click)
+        centro.addWidget(self._olho_fechado, 0, Qt.AlignmentFlag.AlignCenter)
+        centro.addWidget(QLabel("Dados ocultos"), 0, Qt.AlignmentFlag.AlignCenter)
+        centro.addStretch()
         self._dados.addWidget(oculto)
-        self.barra_grandark.olho.toggled.connect(lambda ocultar: self._dados.setCurrentIndex(int(ocultar)))
+        self.barra_grandark.olho.toggled.connect(self._privacidade)
         self._paginas.addWidget(self._dados)
         self._acoes_inicio = QWidget(self._conteudo)
         self._linha_acoes = QHBoxLayout(self._acoes_inicio)
@@ -352,7 +359,8 @@ class JanelaPrincipal(QMainWindow):
             self.menu_painel.acao(opcao, lambda _=False, o=opcao: self.mostrar_painel(o))
         linha.addWidget(self.menu_painel)
         cartao = Cartao("Painel", acao=opcoes)
-        cartao.setProperty("divisoria", True)
+        self._icone_painel = IconeTitulo(fluxo=True)
+        cartao.layout().itemAt(0).layout().insertWidget(0, self._icone_painel)
         self.fluxo_acumulado = FluxoAcumulado()
         cartao.corpo.addWidget(self.fluxo_acumulado)
         cartao.setMinimumHeight(380)
@@ -384,7 +392,7 @@ class JanelaPrincipal(QMainWindow):
         self._pilula_livre = Pilula("", "neutra")
         self._livre.setObjectName("Livre")
         self._livre.adicionar(self._pilula_livre)
-        return BlocoResposta(self._livre, [self._em_conta, self._gastei, self._devo], "Resumo", acao)
+        return ResumoInicio(self._livre, [self._em_conta, self._gastei, self._devo], "Resumo", acao)
 
     def _montar_recentes(self) -> Cartao:
         self.seletor_recentes = Segmentado(list(OPCOES_RECENTES))
@@ -400,6 +408,8 @@ class JanelaPrincipal(QMainWindow):
         linha.addWidget(self._pendentes)
         linha.addWidget(self.seletor_recentes)
         cartao = Cartao("Recentes", acao=acoes)
+        self._icone_recentes = IconeTitulo(fluxo=False)
+        cartao.layout().itemAt(0).layout().insertWidget(0, self._icone_recentes)
         cartao.setMinimumWidth(360)
         self.pilula_a_categorizar = PilulaClicavel("", "atencao")
         self.pilula_a_categorizar.setToolTip("Lançamentos sem categoria: clique pra categorizar")
@@ -473,6 +483,9 @@ class JanelaPrincipal(QMainWindow):
             numero.apoio.setVisible(not grandark and bool(numero.apoio.text()))
             numero.setToolTip(numero.apoio.text() if grandark else "")
 
+        self._livre.ajustar_orbita()
+        self._cartao_resumo.update()
+
     def _carregar_recentes(self) -> None:
         """Refaz a lista conforme o filtro Todos / Entradas / Saídas."""
         while self._lista.count():
@@ -515,6 +528,8 @@ class JanelaPrincipal(QMainWindow):
             else:  # guardar/retirar de uma meta se mexe na aba Metas, não no lançamento solto
                 item.clicado.connect(lambda _id: self.mostrar_aba("metas"))
             self._lista.addWidget(item)
+        if compacto:
+            self._ajustar_linhas()
         n_pendentes = len(lancamentos.pendentes(self.conn))
         self.pilula_a_categorizar.definir(f"{n_pendentes} a categorizar", "atencao")
         self._aviso_a_categorizar.setVisible(n_pendentes > 0 and not compacto)
@@ -551,6 +566,9 @@ class JanelaPrincipal(QMainWindow):
         self._cartao_painel.titulo.setText(titulo if grandark else "Painel")
         hoje = self._hoje()
         historico = self._mes != (hoje.year, hoje.month) and opcao != OPCAO_PROXIMOS
+        periodo = (hoje.year, hoje.month) if opcao == OPCAO_PROXIMOS else self._mes
+        self._livre.orbita.definir_mes(periodo, hoje)
+        self._olho_fechado.definir_mes(periodo, hoje)
         self._cartao_resumo.titulo.setText("Hoje" if grandark else "Resumo")
         self._cartao_resumo.titulo.setVisible(not grandark or historico)
         self._cartao_painel.setMinimumHeight(0 if acumulado else 380)
@@ -622,10 +640,19 @@ class JanelaPrincipal(QMainWindow):
         dialogo.open()
         return dialogo
 
+    def _privacidade(self, ocultar: bool) -> None:
+        # Não animar os dados: saem da tela antes do primeiro quadro da pálpebra.
+        QToolTip.hideText()
+        self._dados.setCurrentIndex(int(ocultar))
+        if ocultar and self._olho_fechado.isVisible():
+            self._olho_fechado.fechar()
+
     def _alternar_paisagem(self, visivel: bool) -> None:
         db.gravar_preferencia(self.conn, "paisagem_grandark", "1" if visivel else "0")
         self._livre.paisagem = visivel
-        self._livre.update()
+        self._livre.ajustar_orbita()
+        self._olho_fechado.setVisible(visivel)
+        self._cartao_resumo.update()
 
     def escolher_tema(self, modo: str) -> None:
         """Grava o tema e troca na hora: o QSS e a paleta mudam, e recarregar refaz gráficos e ícones na cor nova."""
@@ -700,7 +727,16 @@ class JanelaPrincipal(QMainWindow):
         ativo = tema.modo_atual == "grandark"
         self._faixa.setVisible(not ativo)
         self.barra_grandark.setVisible(ativo)
-        self.barra_grandark.olho.setChecked(False)
+        if not ativo:
+            self.barra_grandark.olho.setChecked(False)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, ativo)
+        self._olho_fechado.setVisible(self._livre.paisagem)
+        self._icone_painel.setVisible(ativo)
+        self._icone_recentes.setVisible(ativo)
+        self._lista.setSpacing(0 if ativo else 2)
+        self._livre.setMinimumHeight(181 if ativo else 0)
+        self._livre.layout().setContentsMargins(0, 26 if ativo else 0, 0, 0)
+        self._livre.ajustar_orbita()
         self._acoes_inicio.setVisible(ativo)
         self.botao_relatorio.setVisible(not ativo)
         self.seletor_painel.setVisible(not ativo)
@@ -717,11 +753,14 @@ class JanelaPrincipal(QMainWindow):
             self._linha_acoes.addWidget(self.botao_novo)
         self._reorganizar_cabecalho()
         self.botao_novo.show()
-        self._cartao_resumo.grade.definir_largura_minima(148 if ativo else 185)
+        self._cartao_resumo.grade.definir_largura_minima(142 if ativo else 185)
         for cartao in (self._cartao_resumo, self._cartao_painel, self._cartao_recentes):
             p = tema.PADDING_CARTAO
             if ativo:
-                cartao.layout().setContentsMargins(0, 20 if cartao is self._cartao_painel else 0, 0, 0)
+                if cartao is self._cartao_resumo:
+                    cartao.layout().setContentsMargins(29, 5, 29, 22)
+                else:
+                    cartao.layout().setContentsMargins(26, 18, 26, 19)
             else:
                 cartao.layout().setContentsMargins(p, p, p, p)
             cartao.layout().setSpacing(8 if ativo else 16)
@@ -734,12 +773,13 @@ class JanelaPrincipal(QMainWindow):
         largura = self.width()
         if grandark:
             margem = margem_lateral(largura)
-            espaco = min(76, largura // 23)
+            espaco = 20
             duas_colunas = largura - 2 * margem - espaco >= 1040
-            self._grade.setContentsMargins(margem, min(52, self.height() // 22), margem, 32)
+            self._grade.setContentsMargins(margem, 25, margem, 40)
             self._grade.setHorizontalSpacing(espaco)
-            self._grade.setVerticalSpacing(30 if duas_colunas else 22)
-            self.fluxo_acumulado.setFixedHeight(max(175, min(340, round(self.height() * 0.29))))
+            self._grade.setVerticalSpacing(20)
+            self.fluxo_acumulado.setMinimumHeight(175 if duas_colunas else 240)
+            self._ajustar_linhas()
         else:
             self._grade.setContentsMargins(24, 24, 24, 24)
             self._grade.setSpacing(24)
@@ -757,11 +797,11 @@ class JanelaPrincipal(QMainWindow):
         if grandark:
             self._grade.addWidget(self._acoes_inicio, 0, 0, 1, 2 if duas_colunas else 1)
             self._grade.addWidget(self._cartao_resumo, 1, 0)
-            self._grade.addWidget(self._cartao_painel, 2, 0, Qt.AlignmentFlag.AlignTop)
+            self._grade.addWidget(self._cartao_painel, 2, 0)
             if duas_colunas:
                 self._grade.addWidget(self._cartao_recentes, 1, 1, 2, 1)
                 self._grade.setColumnStretch(0, 11)
-                self._grade.setColumnStretch(1, 9)
+                self._grade.setColumnStretch(1, 10)
                 self._grade.setRowStretch(2, 1)
             else:
                 self._grade.addWidget(self._cartao_recentes, 3, 0)
@@ -779,6 +819,20 @@ class JanelaPrincipal(QMainWindow):
             self._grade.addWidget(self._cartao_painel, 1, 0)
             self._grade.addWidget(self._cartao_recentes, 2, 0)
             self._grade.setColumnStretch(0, 1)
+
+    def _ajustar_linhas(self) -> None:
+        altura = max(47, min(68, (self.height() - 285) // 10))
+        for item in self.itens_recentes():
+            item.setFixedHeight(altura)
+
+    def event(self, evento):
+        if evento.type() in (QEvent.Type.HoverMove, QEvent.Type.HoverLeave) and hasattr(self, "_livre"):
+            anel = self._livre.orbita
+            if anel.isVisible():
+                centro = anel.mapTo(self, anel.rect().center())
+                delta = evento.position() - centro if evento.type() == QEvent.Type.HoverMove else QPointF()
+                anel.acompanhar(delta)
+        return super().event(evento)
 
     def resizeEvent(self, evento) -> None:
         self._aplicar_layout(evento.size().width() >= LARGURA_DUAS_COLUNAS)

@@ -451,22 +451,22 @@ def _qss_grandark() -> str:
 #InicioGrandark #BotaoMes {{ padding: 0; }}
 #InicioGrandark #MesRotulo {{ font-size: 17px; font-weight: 500; min-width: 154px; }}
 #InicioGrandark #BotaoPrimario {{ border-radius: 17px; min-height: 34px; font-size: 14px; font-weight: 500; padding: 0 16px; }}
-#InicioGrandark #Cartao {{ background: transparent; border: none; border-radius: 0; }}
-#InicioGrandark #Cartao[divisoria="true"] {{ border-top: 1px solid {BORDA}; }}
-#InicioGrandark #CartaoTitulo {{ font-size: 19px; font-weight: 500; }}
-#InicioGrandark #NumeroRotulo {{ font-size: 14px; font-weight: 400; }}
-#InicioGrandark #NumeroValor {{ color: {TEXTO}; font-size: 21px; font-weight: 400; }}
-#InicioGrandark #NumeroValor[heroi="true"] {{ font-size: 52px; font-weight: 400; }}
-#InicioGrandark #Livre #NumeroRotulo {{ font-size: 16px; }}
-#InicioGrandark #Livre #Pilula[variante="neutra"] {{ font-size: 14px; font-weight: 400; color: {MENTA}; }}
-#InicioGrandark QPushButton[pendencias="true"] {{ padding: 0 7px; color: {LIMAO}; border: none; font-weight: 400; }}
+#InicioGrandark #Cartao {{ background: #1c1e25; border: none; border-radius: 19px; }}
+#InicioGrandark #Separador {{ background: transparent; }}
+#InicioGrandark #CartaoTitulo {{ font-size: 20px; font-weight: 500; }}
+#InicioGrandark #NumeroRotulo {{ color: #bbbbcf; font-size: 15px; font-weight: 400; }}
+#InicioGrandark #NumeroValor {{ color: {TEXTO}; font-size: 22px; font-weight: 500; }}
+#InicioGrandark #NumeroValor[heroi="true"] {{ font-size: 48px; }}
+#InicioGrandark #Livre #NumeroRotulo {{ color: #daebe3; font-size: 17px; font-weight: 500; }}
+#InicioGrandark #Livre #Pilula[variante="neutra"] {{ font-size: 16px; font-weight: 500; color: {MENTA}; }}
+#InicioGrandark QPushButton[pendencias="true"] {{ padding: 0 7px; color: #b3c8bd; border: none; font-size: 13px; font-weight: 400; }}
 #InicioGrandark QPushButton[pendencias="true"]:hover {{ background: {CARTAO_ELEVADO}; }}
-#InicioGrandark #Segmentado {{ border: 1px solid transparent; }}
+#InicioGrandark #Segmentado {{ background: #131719; border-radius: 14px; border: 1px solid transparent; }}
 #InicioGrandark #Segmentado:focus {{ border-color: {LIMAO}; }}
 #InicioGrandark #SegmentadoOpcao {{ font-size: 13px; font-weight: 400; padding: 0 10px; }}
-#InicioGrandark #SegmentadoOpcao:checked {{ color: {LIMAO}; background: transparent; border: none; }}
-#InicioGrandark #ItemLancamento {{ border-radius: 0; border-bottom: 1px solid #222628; }}
-#InicioGrandark #ItemMarcador {{ background: transparent; border: none; }}
+#InicioGrandark #SegmentadoOpcao:checked {{ color: {LIMAO}; background: #343a31; border: none; border-radius: 12px; }}
+#InicioGrandark #ItemLancamento {{ border-radius: 0; border-bottom: 1px solid #2b3235; }}
+#InicioGrandark #ItemMarcador {{ background: #303240; border: none; border-radius: 9px; }}
 #InicioGrandark #ItemDescricao, #InicioGrandark #ItemValor {{ font-size: 15px; font-weight: 400; }}
 #InicioGrandark #ItemValor[entrada="true"] {{ color: {MENTA}; }}
 #InicioGrandark #ItemData {{ color: {TEXTO_APAGADO}; font-size: 13px; }}

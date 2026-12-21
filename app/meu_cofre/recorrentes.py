@@ -14,7 +14,7 @@ Todas as funções que dependem do dia recebem `hoje` (nada de `date.today()` aq
 
 import calendar
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 import pandas as pd
 
@@ -462,3 +462,24 @@ def economia(conn: sqlite3.Connection, hoje: date, ids: set[int] | list[int]) ->
         "anual": mensal * 12,
         "pct_entradas": mensal / entradas * 100 if entradas else None,
     }
+
+
+def agenda(saidas: pd.DataFrame, hoje: date, limite: int = 5) -> list[tuple[date, str, int]]:
+    """Próximos vencimentos das despesas selecionadas. Repete o molde nos meses seguintes.
+
+    No mês corrente respeita o lançamento previsto, inclusive se a data foi ajustada.
+    Um mês sem lançamento nunca ganha uma cobrança retroativa por causa da projeção.
+    """
+    pagamentos = []
+    for item in saidas.itertuples():
+        if not item.ativa or item.pausada or item.valor_centavos >= 0:
+            continue
+        valor = -int(item.valor_centavos)
+        if item.situacao_mes == "prevista":
+            pagamentos.append((hoje + timedelta(days=int(item.dias_para_cobrar)), item.descricao, valor))
+        primeiro = max(hoje.year * 12 + hoje.month, item.inicio.year * 12 + item.inicio.month - 1)
+        for indice in range(primeiro, primeiro + limite):
+            ano, mes = divmod(indice, 12)
+            vencimento = _data_no_mes(ano, mes + 1, int(item.dia_do_mes))
+            pagamentos.append((vencimento, item.descricao, valor))
+    return sorted(pagamentos)[:limite]

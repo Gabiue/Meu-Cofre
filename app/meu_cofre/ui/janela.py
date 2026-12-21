@@ -832,6 +832,9 @@ class JanelaPrincipal(QMainWindow):
                 centro = anel.mapTo(self, anel.rect().center())
                 delta = evento.position() - centro if evento.type() == QEvent.Type.HoverMove else QPointF()
                 anel.acompanhar(delta)
+            ciclos = self.aba_recorrentes.ciclos
+            if ciclos.isVisible():
+                ciclos.acompanhar(ciclos.mapFrom(self, evento.position()) if evento.type() == QEvent.Type.HoverMove else None)
         return super().event(evento)
 
     def resizeEvent(self, evento) -> None:

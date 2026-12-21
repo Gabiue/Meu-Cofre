@@ -23,7 +23,7 @@ def _amendoa(largura: float, altura: float) -> QPainterPath:
     return caminho
 
 
-def _olho(p: QPainter, abertura: float, olhar: QPointF) -> None:
+def desenhar_olho(p: QPainter, abertura: float, olhar: QPointF) -> None:
     def placa(cor, *pontos):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(cor))
@@ -189,5 +189,5 @@ class Orbita(QAbstractButton):
                 p.setPen(QColor(tema.TEXTO if tamanho == 36 else "#c2bfda"))
                 p.drawText(QRectF(-48, y - 24, 96, 48), Qt.AlignmentFlag.AlignCenter, texto)
         else:
-            _olho(p, self._abertura.currentValue(), self._olhar.currentValue())
+            desenhar_olho(p, self._abertura.currentValue(), self._olhar.currentValue())
         p.end()

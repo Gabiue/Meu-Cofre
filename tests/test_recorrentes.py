@@ -480,3 +480,25 @@ def test_reativar_no_mesmo_mes_gera_o_previsto_de_novo(conn):
     rec.reativar(conn, rid, date(2026, 10, 22))
     rec.gerar_pendentes(conn, date(2026, 10, 22))
     assert [(l["data"], l["status"]) for l in _gerados(conn, rid)] == [("2026-10-25", "previsto")]
+
+
+def test_agenda_projeta_dia_31_sem_deslocar_o_mes_seguinte(conn):
+    hoje = date(2027, 12, 30)
+    _criar(conn, "Mensal", dia=31, inicio=date(2027, 12, 1))
+    _criar(conn, "Salário", valor=500000, dia=5, cat="Salário", conta="Inter", metodo="pix")
+    pausada = _criar(conn, "Pausada", dia=31)
+    rec.pausar(conn, pausada, hoje)
+    rec.gerar_pendentes(conn, hoje)
+    assert rec.agenda(rec.listar(conn, hoje), hoje, 4) == [
+        (date(2027, 12, 31), "Mensal", 3990),
+        (date(2028, 1, 31), "Mensal", 3990),
+        (date(2028, 2, 29), "Mensal", 3990),
+        (date(2028, 3, 31), "Mensal", 3990),
+    ]
+
+
+def test_agenda_ignora_mes_apagado_e_respeita_inicio_futuro(conn):
+    _criar(conn, "Sem lançamento", dia=24)
+    _criar(conn, "Futura", dia=8, inicio=date(2027, 1, 1))
+    agenda = rec.agenda(rec.listar(conn, HOJE), HOJE, 3)
+    assert [item[0] for item in agenda] == [date(2026, 11, 24), date(2026, 12, 24), date(2027, 1, 8)]

@@ -307,9 +307,13 @@ class GradeResponsiva(QWidget):
             self._grade.addWidget(w, i // colunas, i % colunas)
         self._colunas = colunas
 
-    def resizeEvent(self, evento) -> None:
+    def definir_largura_minima(self, largura: int) -> None:
+        self._minimo = largura
+        self._ajustar_colunas(self.width())
+
+    def _ajustar_colunas(self, largura: int) -> None:
         espaco = self._grade.spacing()
-        cabem = (evento.size().width() + espaco) // (self._minimo + espaco)
+        cabem = (largura + espaco) // (self._minimo + espaco)
         colunas = max(1, min(len(self._itens), cabem))
         if len(self._itens) == 4 and colunas == 3:  # 3 + 1 fica torto: prefira 2 × 2
             colunas = 2
@@ -317,6 +321,9 @@ class GradeResponsiva(QWidget):
             colunas = max((c for c in self._permitidas if c <= colunas), default=1)
         if colunas != self._colunas:
             self._distribuir(colunas)
+
+    def resizeEvent(self, evento) -> None:
+        self._ajustar_colunas(evento.size().width())
         super().resizeEvent(evento)
 
 
@@ -503,12 +510,14 @@ class ItemLancamento(QFrame):
         meta: bool = False,
         transferencia: str = "",
         parent: QWidget | None = None,
+        *,
+        compacto: bool = False,
     ):
         super().__init__(parent)
         self.id_lancamento = id_lancamento
         self.setObjectName("ItemLancamento")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFixedHeight(60)
+        self.setFixedHeight(44 if compacto else 60)
 
         entrada = valor_centavos > 0
         tipo = "meta" if meta else "transferencia" if transferencia else "entrada" if entrada else "saida"
@@ -531,12 +540,37 @@ class ItemLancamento(QFrame):
         titulo.addWidget(self.parcela)
         texto = transferencia or f"{'Meta' if meta else categoria} · {conta}"
         self.detalhe = RotuloElidido(texto, "ItemDetalhe")
-        detalhe = QHBoxLayout()
-        detalhe.setSpacing(4)
         if recorrente:
             self.icone_recorrente = QLabel()
             self.icone_recorrente.setPixmap(logos.pixmap_de_contorno(logos.interface("repeat"), tema.TEXTO_APAGADO, 12))
             self.icone_recorrente.setToolTip("Assinatura ou gasto fixo")
+
+        sinal = "" if meta or transferencia else "+" if entrada else "−"
+        self.valor = QLabel(f"{sinal}{formatar_brl(abs(valor_centavos))}")
+        self.valor.setObjectName("ItemValor")
+        self.valor.setProperty("entrada", tipo == "entrada")
+        self.data = QLabel(data)
+        self.data.setObjectName("ItemData")
+        self.data.setVisible(bool(data))  # na lista agrupada por dia, a data fica no cabeçalho
+        if compacto:
+            self.setToolTip(texto)
+            self.descricao.setToolTip(f"{descricao} · {texto}")
+            self.detalhe.setParent(self)
+            self.detalhe.hide()
+            linha = QHBoxLayout(self)
+            linha.setContentsMargins(0, 0, 4, 0)
+            linha.setSpacing(12)
+            linha.addWidget(marcador)
+            linha.addLayout(titulo, 3)
+            if recorrente:
+                linha.addWidget(self.icone_recorrente)
+            linha.addWidget(self.data, 1)
+            self.valor.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            linha.addWidget(self.valor, 2)
+            return
+        detalhe = QHBoxLayout()
+        detalhe.setSpacing(4)
+        if recorrente:
             detalhe.addWidget(self.icone_recorrente)
         detalhe.addWidget(self.detalhe, 1)
         textos = QVBoxLayout()
@@ -546,12 +580,6 @@ class ItemLancamento(QFrame):
         textos.addLayout(detalhe)
         textos.addStretch(1)
 
-        sinal = "" if meta or transferencia else "+" if entrada else "−"
-        self.valor = QLabel(f"{sinal}{formatar_brl(abs(valor_centavos))}")
-        self.valor.setObjectName("ItemValor")
-        self.data = QLabel(data)
-        self.data.setObjectName("ItemData")
-        self.data.setVisible(bool(data))  # na lista agrupada por dia, a data fica no cabeçalho
         direita = QVBoxLayout()
         direita.setSpacing(2)
         direita.addStretch(1)

@@ -45,7 +45,10 @@ Os prints abaixo usam dados de demonstração gerados por `scripts/dados_demo.py
 - Extrato OFX (Contas > Importar extrato), testado com os formatos do Inter e da Caixa. Mostra uma prévia antes de gravar.
 - Planilha de movimentações da Área do Investidor da B3 (Investimentos > Importar da B3), também com prévia.
 
-**Tema claro e escuro.** O botão ◐ no cabeçalho escolhe entre seguir o sistema, claro ou escuro; a troca é na hora.
+**Temas.** No ícone de lua do cabeçalho, escolha Seguir o sistema, Claro, Escuro ou Grandark. A escolha fica salva.
+O Grandark reúne o resumo atual, o fluxo acumulado do mês selecionado e os lançamentos recentes em uma coluna. A arte
+lateral dá lugar aos dados em janelas estreitas. Use o olho para ocultar o Início, os três pontos para trocar de
+gráfico e a engrenagem para abrir Contas, Categorias, Relatório ou mudar de tema.
 
 **Atalhos.** `Ctrl+N` novo lançamento, `Ctrl+1` a `Ctrl+5` trocam de aba, `Enter` salva e `Esc` cancela no diálogo, `Ctrl+Enter` salva e lança outro.
 

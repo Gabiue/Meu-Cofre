@@ -2,9 +2,10 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QPainter, QPen, QTextCharFormat
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QCheckBox,
     QComboBox,
@@ -166,6 +167,7 @@ class Pilula(QLabel):
         self.setProperty("icone", bool(self._icone))
         self.setText(texto)
         _repolir(self)
+        QApplication.sendEvent(self, QEvent(QEvent.Type.StyleChange))  # sem isto o QLabel mantém o padding da variante anterior
 
     def paintEvent(self, evento) -> None:
         super().paintEvent(evento)

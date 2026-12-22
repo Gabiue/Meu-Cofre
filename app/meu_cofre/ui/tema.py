@@ -569,4 +569,38 @@ def _qss_grandark() -> str:
 #MetasGrandark QPushButton#NovaMeta[principal="true"] {{ background: {LIMAO}; color: {BOTAO_TEXTO}; border-radius: 17px; min-height: 34px; padding: 0 16px; }}
 #MetasGrandark QPushButton#NovaMeta[principal="true"]:hover {{ background: {BOTAO_HOVER}; }}
 #MetasGrandark QPushButton#NovaMeta:focus, #MetasGrandark QPushButton#BotaoLink:focus {{ border-color: {LIMAO}; }}
+
+#InvestimentosGrandark #TituloCiclos {{ font-size: 27px; font-weight: 500; }}
+#InvestimentosGrandark #Cartao, #InvestimentosGrandark #FormMeta {{ background: #1c1e25; border: none; border-radius: 19px; }}
+#InvestimentosGrandark #CartaoTitulo {{ font-size: 20px; font-weight: 500; color: {TEXTO}; }}
+#InvestimentosGrandark #GrupoNome, #InvestimentosGrandark #CampoDica, #InvestimentosGrandark #ItemDetalhe, #InvestimentosGrandark #AtivoInstituicao {{
+    font-size: 13px; font-weight: 400; color: #9fa3b5;
+}}
+#InvestimentosGrandark #CampoRotulo, #InvestimentosGrandark #NumeroRotulo {{ font-size: 14px; font-weight: 400; color: #9fa3b5; }}
+#InvestimentosGrandark #LinhaInvestimento {{ border: none; border-radius: 12px; }}
+#InvestimentosGrandark #LinhaInvestimento[aberta="true"] {{ background: #2a2f2c; }}
+#InvestimentosGrandark #LinhaInvestimento #AtivoCard {{ background: transparent; }}
+#InvestimentosGrandark #AtivoNome, #InvestimentosGrandark #AtivoTicker {{ font-size: 16px; font-weight: 500; letter-spacing: 0; }}
+#InvestimentosGrandark #AtivoValor {{ font-size: 16px; font-weight: 500; }}
+#InvestimentosGrandark #AtivoCard #FormMeta {{ background: #1c1e25; border-radius: 12px; }}
+#InvestimentosGrandark #FormMeta #NumeroRotulo {{ font-size: 16px; font-weight: 500; color: {TEXTO}; }}
+#InvestimentosGrandark #FormMeta QLineEdit, #InvestimentosGrandark #FormMeta QComboBox, #InvestimentosGrandark #FormMeta QDateEdit {{
+    background: #131719; border: 1px solid transparent; border-radius: 10px; min-height: 38px; font-size: 15px; font-weight: 400;
+}}
+#InvestimentosGrandark #FormMeta QLineEdit:focus, #InvestimentosGrandark #FormMeta QComboBox:focus, #InvestimentosGrandark #FormMeta QDateEdit:focus {{ border-color: {LIMAO}; }}
+#InvestimentosGrandark #FormMeta QLineEdit[erro="true"] {{ border-color: {VERMELHO}; }}
+#InvestimentosGrandark QPushButton#BotaoPrimario, #InvestimentosGrandark QPushButton#BotaoSecundario, #InvestimentosGrandark QPushButton#BotaoPerigo {{
+    font-size: 14px; font-weight: 500; padding: 0 16px; min-height: 34px; border-radius: 17px;
+}}
+#InvestimentosGrandark QPushButton#BotaoSecundario, #InvestimentosGrandark QPushButton#BotaoPrimario[discreto="true"] {{ background: #2d303d; color: {TEXTO}; border: 1px solid transparent; }}
+#InvestimentosGrandark #AtivoCard QPushButton#BotaoSecundario, #InvestimentosGrandark #AtivoCard QPushButton#BotaoPrimario[discreto="true"] {{ background: #3a4038; }}
+#InvestimentosGrandark QPushButton#BotaoSecundario:hover, #InvestimentosGrandark QPushButton#BotaoPrimario[discreto="true"]:hover {{ background: #383c4b; }}
+#InvestimentosGrandark #AtivoCard QPushButton#BotaoSecundario:hover, #InvestimentosGrandark #AtivoCard QPushButton#BotaoPrimario[discreto="true"]:hover {{ background: #4a5147; }}
+#InvestimentosGrandark QPushButton#BotaoSecundario:disabled {{ color: #7d8193; }}
+#InvestimentosGrandark QPushButton#BotaoPrimario:focus, #InvestimentosGrandark QPushButton#BotaoSecundario:focus, #InvestimentosGrandark QPushButton#BotaoPerigo:focus, #InvestimentosGrandark #BotaoMenu:focus {{ border: 1px solid {MENTA}; }}
+#InvestimentosGrandark QPushButton#BotaoLink {{
+    font-size: 14px; font-weight: 500; color: {TEXTO}; background: transparent; border: 1px solid transparent; border-radius: 9px; padding: 0 8px; min-height: 28px;
+}}
+#InvestimentosGrandark QPushButton#BotaoLink:hover {{ color: {LIMAO}; }}
+#InvestimentosGrandark QPushButton#BotaoLink:focus {{ border-color: {LIMAO}; }}
 """

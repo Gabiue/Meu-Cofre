@@ -6,10 +6,13 @@ e a lista agrupada por tipo (as caixinhas das metas na renda fixa) com as açõe
 Editar; em ações e FIIs, Comprar, Vender, Provento e Editar. Os formulários abrem na própria linha. No fim, o cartão
 Proventos (recebidos no ano e a estimativa dos próximos 12 meses). "Importar da B3" abre a janela de importação.
 `alterado(mensagem)` avisa a janela principal; `ver_metas` pede a aba Metas (o dinheiro das caixinhas se move lá).
+
+No tema Grandark o topo é a `Mira` (o olho e seis widgets) e o widget escolhido abre no `CartaoDetalhe`, ao lado da lista.
 """
 
 import sqlite3
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
 
 import pandas as pd
@@ -32,7 +35,7 @@ from meu_cofre.investimentos import NOMES_TIPO, Posicao
 from meu_cofre.lancamentos import formatar_brl, formatar_brl_inteiro
 from meu_cofre.relatorios import top_com_outros
 from meu_cofre.ui import logos, tema
-from meu_cofre.ui.aba_metas import FormMovimento, _compacto, _rotulo
+from meu_cofre.ui.aba_metas import FormMovimento, _compacto, _rotulo, vestir_cartao
 from meu_cofre.ui.componentes import (
     BlocoResposta,
     BotaoPrimario,
@@ -43,6 +46,7 @@ from meu_cofre.ui.componentes import (
     NumeroDestaque,
     Pilula,
     RotuloElidido,
+    _repolir,
 )
 from meu_cofre.ui.cartao_acao import CartaoAcao, HistoricoAtivo, formatar_pct, formatar_quantidade
 from meu_cofre.ui.dialogo_ativo import DialogoAtivo
@@ -51,6 +55,8 @@ from meu_cofre.ui.dialogo_importar_b3 import DialogoImportarB3
 from meu_cofre.ui.dialogo_meta import reais
 from meu_cofre.ui.dialogo_meta_aporte import DialogoMetaAporte
 from meu_cofre.ui.graficos import EstadoVazio, PainelPatrimonio, PainelProventos, PainelRosca
+from meu_cofre.ui.grandark import margem_lateral
+from meu_cofre.ui.mira import CabecaInvestimento, CartaoDetalhe, DadosCarteira, Mira, TituloGrupo
 
 LARGURA_MINIMA_NUMERO = 230  # cabe "R$ 123.456,78" em 30 px
 LARGURA_LADO_A_LADO = 1100  # abaixo disso, a composição desce pra baixo da evolução
@@ -160,6 +166,20 @@ def texto_das_cotacoes(conn: sqlite3.Connection, status: dict | None) -> str:
     return f" · cotações de {_curto(ultima)}" + (" (sem internet)" if falhou else "")
 
 
+def nota_da_carteira(conn: sqlite3.Connection, status: dict | None, atualizando: bool, sem_cotacao: int) -> tuple[str, bool]:
+    """Grandark: a origem dos números numa linha curta e se ela avisa de um dado que falta."""
+    if sem_cotacao:
+        um = sem_cotacao == 1
+        return f"{sem_cotacao} {'investimento' if um else 'investimentos'} sem cotação, {'somado' if um else 'somados'} pelo custo", True
+    if atualizando:
+        return "Atualizando as taxas do Banco Central…", False
+    ultima = indicadores.ultima_data(conn, "cdi")
+    if ultima is None:
+        return "Sem taxas do Banco Central: o rendimento não é estimado", True
+    inicio = "Sem internet: taxas" if status and status.get("sem_rede") else "Taxas"
+    return f"{inicio} de {_curto(ultima)}{texto_das_cotacoes(conn, status)} · antes do IR", False
+
+
 def _ativo_de(p: Posicao | dict):
     """O `Ativo` de uma posição, seja de renda fixa (`Posicao`) ou de ação/FII (dict de `renda_variavel.posicao`)."""
     return p["ativo"] if isinstance(p, dict) else p.ativo
@@ -168,6 +188,11 @@ def _ativo_de(p: Posicao | dict):
 def _valor_do_grupo(p: Posicao | dict) -> int:
     """O valor que entra no subtotal do grupo (ação sem cotação ainda não tem valor)."""
     return (p["valor_atual"] or 0) if isinstance(p, dict) else p.valor_atual
+
+
+def _valor_no_total(p: Posicao | dict) -> int:
+    """O valor que entra no patrimônio: sem cotação, vale o custo (como em `renda_variavel.Carteira`)."""
+    return p["custo"] if isinstance(p, dict) and p["valor_atual"] is None else _valor_do_grupo(p)
 
 
 # --- Um investimento -------------------------------------------------------------------------------------
@@ -274,12 +299,13 @@ class CartaoAtivo(QFrame):
         coluna.addWidget(self.nota)
         coluna.addWidget(self.form)
         coluna.addWidget(self.lista_historico)
-        coluna.addLayout(self._fila_principal)
+        coluna.addLayout(self.fila_acoes)
 
     def _montar_acoes(self, p: Posicao) -> None:
         a = p.ativo
         encerrado = not a.ativo
         self.botao_aportar = _compacto(BotaoPrimario("Aportar"))
+        self.botao_aportar.setProperty("discreto", True)  # Grandark: o botão limão é o de novo investimento
         self.botao_aportar.clicked.connect(lambda: self.aportar.emit(self.id_ativo))
         self.botao_resgatar = _compacto(BotaoSecundario("Resgatar"))
         self.botao_resgatar.setEnabled(p.valor_atual > 0)
@@ -307,16 +333,16 @@ class CartaoAtivo(QFrame):
         self.botao_encerrar.setVisible(not encerrado and not a.caixinhas)
         self._topo.addWidget(self.botao_menu)
 
-        self._fila_principal = QHBoxLayout()
-        self._fila_principal.setSpacing(tema.ESPACO)
+        self.fila_acoes = QHBoxLayout()
+        self.fila_acoes.setSpacing(tema.ESPACO)
         principais = [self.botao_saldo, self.botao_metas] if a.caixinhas else [self.botao_aportar, self.botao_resgatar, self.botao_saldo]
         if encerrado:
             principais = [self.botao_reativar]
         for w in (self.botao_aportar, self.botao_resgatar, self.botao_saldo, self.botao_metas, self.botao_reativar):
             w.setVisible(w in principais)
         for w in principais:
-            self._fila_principal.addWidget(w)
-        self._fila_principal.addStretch(1)
+            self.fila_acoes.addWidget(w)
+        self.fila_acoes.addStretch(1)
 
     # --- Formulário: aportar, resgatar e atualizar saldo -----------------------------------------------
     def abrir_form(self, tipo: str, hoje: date, contas: list[tuple[int, str]]) -> None:
@@ -392,9 +418,18 @@ class LinhaInvestimento(QFrame):
     def __init__(self, p: Posicao | dict, cartao: QWidget, aberta: bool, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("LinhaInvestimento")
-        a = _ativo_de(p)
-        self.id_ativo = a.id
+        self.id_ativo = _ativo_de(p).id
         self.cartao = cartao
+        self._cabeca = self._montar_cabeca(p)
+        coluna = QVBoxLayout(self)
+        coluna.setContentsMargins(0, 0, 0, 0)
+        coluna.setSpacing(0)
+        coluna.addWidget(self._cabeca)
+        coluna.addWidget(cartao)
+        self.abrir(aberta)
+
+    def _montar_cabeca(self, p: Posicao | dict) -> QWidget:
+        a = _ativo_de(p)
         if isinstance(p, dict):
             nome = a.ticker or a.nome
             apoio = "" if a.nome == nome else a.nome  # o nome do ativo às vezes é o próprio ticker
@@ -440,18 +475,13 @@ class LinhaInvestimento(QFrame):
         r.addStretch(1)
         r.addWidget(rent)
         self.seta = _rotulo("", "FaturaSeta")
-        self._cabeca = QWidget()
-        self._cabeca.setObjectName("LinhaInvestimentoCabeca")
-        self._cabeca.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._cabeca.setMinimumHeight(56)
-        self._cabeca.setLayout(_fila_de_colunas(ativo, celulas + [fim_rent], self.seta))
-        self._cabeca.mouseReleaseEvent = lambda e: self.alternada.emit(self.id_ativo)  # clicar na linha abre/fecha
-        coluna = QVBoxLayout(self)
-        coluna.setContentsMargins(0, 0, 0, 0)
-        coluna.setSpacing(0)
-        coluna.addWidget(self._cabeca)
-        coluna.addWidget(cartao)
-        self.abrir(aberta)
+        cabeca = QWidget()
+        cabeca.setObjectName("LinhaInvestimentoCabeca")
+        cabeca.setCursor(Qt.CursorShape.PointingHandCursor)
+        cabeca.setMinimumHeight(56)
+        cabeca.setLayout(_fila_de_colunas(ativo, celulas + [fim_rent], self.seta))
+        cabeca.mouseReleaseEvent = lambda e: self.alternada.emit(self.id_ativo)  # clicar na linha abre/fecha
+        return cabeca
 
     def abrir(self, aberta: bool) -> None:
         self.cartao.setVisible(aberta)
@@ -460,6 +490,46 @@ class LinhaInvestimento(QFrame):
     @property
     def aberta(self) -> bool:
         return not self.cartao.isHidden()
+
+
+class LinhaCompacta(LinhaInvestimento):
+    """Grandark: a mesma linha sem colunas, que cabe ao lado do detalhe e abre também pelo teclado."""
+
+    def _montar_cabeca(self, p: Posicao | dict) -> CabecaInvestimento:
+        a = _ativo_de(p)
+        self.opcionais = []
+        if isinstance(p, dict):
+            nome, pct = a.ticker or a.nome, p["resultado_pct"]
+            preco = "sem cotação" if p["cotacao"] is None else formatar_brl(p["cotacao"])
+            apoio = f"{formatar_quantidade(p['quantidade'])} × {preco}"
+            valor = "—" if p["valor_atual"] is None else formatar_brl(p["valor_atual"])
+        else:
+            nome, apoio, pct = a.nome, a.descricao_taxa, p.rendimento_pct
+            valor = ("≈ " if p.estimado else "") + formatar_brl(p.valor_atual)
+        cabeca = CabecaInvestimento(
+            ICONES_TIPO.get(a.tipo, "chart-line"), nome, apoio, valor, pct, "" if pct is None else formatar_pct(pct, sinal=True)
+        )
+        cabeca.clicked.connect(lambda: self.alternada.emit(self.id_ativo))
+        # o cartão não repete a linha; sem o título, o "⋯" vai para junto dos botões
+        cartao = self.cartao
+        if isinstance(p, dict):
+            cartao.ticker.hide()
+            cartao.nome.setVisible(a.nome != nome)
+        else:
+            cartao.nome.hide()
+            cartao.pilula_taxa.hide()
+        cartao.fila_acoes.insertWidget(cartao.fila_acoes.count() - 1, cartao.botao_menu)
+        return cabeca
+
+    def abrir(self, aberta: bool) -> None:
+        self.cartao.setVisible(aberta)
+        self._cabeca.setChecked(aberta)
+        self.setProperty("aberta", aberta)
+        _repolir(self)
+
+    def focar(self) -> None:
+        self.show()  # recém-criada: o layout só a mostraria depois, e o foco se perderia
+        self._cabeca.setFocus()
 
 
 # --- A aba --------------------------------------------------------------------------------------
@@ -485,6 +555,9 @@ class AbaInvestimentos(QScrollArea):
         self.dialogo: DialogoAtivo | None = None
         self.dialogo_b3: DialogoImportarB3 | None = None
         self.dialogo_cotacoes: DialogoCotacoes | None = None
+        self._grandark: bool | None = None
+        self._dados: DadosCarteira | None = None
+        self.setObjectName("InvestimentosGrandark")
 
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
@@ -493,9 +566,10 @@ class AbaInvestimentos(QScrollArea):
         conteudo.setObjectName("Conteudo")
         coluna = QVBoxLayout(conteudo)
         m = 3 * tema.ESPACO
-        coluna.setContentsMargins(m, m, m, m)
-        coluna.setSpacing(m)
-        coluna.addWidget(self._montar_resumo())
+        self._coluna = coluna
+        self._montar_grandark(coluna)
+        self._resumo = self._montar_resumo()
+        coluna.addWidget(self._resumo)
         self._linha_graficos = QBoxLayout(QBoxLayout.Direction.LeftToRight)  # evolução + composição lado a lado
         self._linha_graficos.setSpacing(m)
         self._linha_graficos.addWidget(self._montar_grafico(), 2)
@@ -508,6 +582,20 @@ class AbaInvestimentos(QScrollArea):
         self.recarregar()
 
     # --- Montagem --------------------------------------------------------------------
+    def _montar_grandark(self, coluna: QVBoxLayout) -> None:
+        """As peças do tema Grandark: o título, a mira e, lado a lado, o assunto escolhido e a lista."""
+        self._titulo = _rotulo("Investimentos", "TituloCiclos")
+        coluna.addWidget(self._titulo)
+        self.mira = Mira()
+        coluna.addWidget(self.mira)
+        self.detalhe = CartaoDetalhe()
+        self.mira.escolhido.connect(self.detalhe.mostrar)
+        self.detalhe.meta_pedida.connect(lambda: self.abrir_meta_aporte())
+        self._corpo = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._corpo.setSpacing(20)
+        self._corpo.addWidget(self.detalhe, 0, Qt.AlignmentFlag.AlignTop)
+        coluna.addLayout(self._corpo)
+
     def _montar_resumo(self) -> QWidget:
         self.botao_novo = BotaoPrimario("Novo investimento")
         self.botao_novo.setToolTip("Cadastrar um CDB, uma caixinha, um título do Tesouro, uma ação ou um FII...")
@@ -551,7 +639,7 @@ class AbaInvestimentos(QScrollArea):
         self.botao_meta_aporte.setCursor(Qt.CursorShape.PointingHandCursor)
         self.botao_meta_aporte.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.botao_meta_aporte.clicked.connect(lambda: self.abrir_meta_aporte())
-        links = QHBoxLayout()  # o selo das taxas e os links numa linha só, embaixo dos blocos
+        self._links = links = QHBoxLayout()  # o selo das taxas e os links numa linha só, embaixo dos blocos
         links.setSpacing(2 * tema.ESPACO)
         links.addWidget(self.selo, 1)
         links.addWidget(self.botao_cotacoes)
@@ -592,6 +680,8 @@ class AbaInvestimentos(QScrollArea):
         self.botao_encerrados.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.botao_encerrados.clicked.connect(lambda: self.mostrar_encerrados(not self._mostrar_encerrados))
         self._cartao_lista.corpo.addWidget(self.botao_encerrados, 0, Qt.AlignmentFlag.AlignLeft)
+        self._rodape = QHBoxLayout()
+        self._cartao_lista.corpo.addLayout(self._rodape)
         return self._cartao_lista
 
     def _montar_proventos(self) -> Cartao:
@@ -607,35 +697,98 @@ class AbaInvestimentos(QScrollArea):
         self._cartao_proventos.corpo.addWidget(self.grafico_proventos, 1)
         return self._cartao_proventos
 
+    # --- Grandark ---------------------------------------------------------------------
+    def _aplicar_tema(self) -> None:
+        """A lista e os botões servem aos dois arranjos: ao trocar de tema, mudam de lugar."""
+        ativo = tema.modo_atual == "grandark"
+        if ativo == self._grandark:
+            return
+        self._grandark = ativo
+        for w in (self._titulo, self.mira, self.detalhe):
+            w.setVisible(ativo)
+        for w in (self._resumo, self._cartao_grafico, self._cartao_composicao, self._cartao_proventos, self._cartao_lista.subtitulo):
+            w.setVisible(not ativo)
+        cabecalho = self._cartao_lista.layout().itemAt(0).layout()
+        cabecalho.removeWidget(self._botoes_cadastro)
+        vestir_cartao(self._cartao_lista, "briefcase", ativo)
+        if ativo:
+            self._corpo.addWidget(self._cartao_lista, 0, Qt.AlignmentFlag.AlignTop)
+            self._cartao_lista.corpo.insertWidget(0, self._botoes_cadastro, 0, Qt.AlignmentFlag.AlignLeft)
+            self._rodape.addWidget(self.botao_encerrados)
+            self._rodape.addWidget(self.botao_cotacoes)
+            self._rodape.addStretch(1)
+        else:
+            self._coluna.insertWidget(self._coluna.indexOf(self._linha_graficos) + 1, self._cartao_lista)
+            cabecalho.addWidget(self._botoes_cadastro, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
+            self._cartao_lista.corpo.insertWidget(self._cartao_lista.corpo.count() - 1, self.botao_encerrados, 0, Qt.AlignmentFlag.AlignLeft)
+            self._links.insertWidget(1, self.botao_cotacoes)
+            while self._rodape.count():
+                self._rodape.takeAt(0)
+        if ativo:
+            self._cartao_lista.layout().setContentsMargins(26, 23, 26, 14)
+            self._cartao_lista.layout().setSpacing(14)
+        self._lista.setSpacing(2 if ativo else tema.ESPACO + 4)
+        foco = Qt.FocusPolicy.StrongFocus if ativo else Qt.FocusPolicy.NoFocus
+        for botao in (self.botao_encerrados, self.botao_cotacoes):
+            botao.setFocusPolicy(foco)
+        self._dispor(self.viewport().width())
+
+    def _dispor(self, largura: int) -> None:
+        estreita = largura < LARGURA_LADO_A_LADO
+        direcao = QBoxLayout.Direction.TopToBottom if estreita else QBoxLayout.Direction.LeftToRight
+        for linha in (self._linha_graficos, self._corpo):
+            linha.setDirection(direcao)
+        m, margem = 3 * tema.ESPACO, margem_lateral(largura)
+        self._coluna.setContentsMargins(*((margem, 25, margem, 40) if self._grandark else (m, m, m, m)))
+        self._coluna.setSpacing(20 if self._grandark else m)
+        for i, peso in enumerate((0, 0) if estreita else (54, 46)):
+            self._corpo.setStretch(i, peso)
+        self.mira.dispor(estreita)
+
+    def _carregar_grandark(self, hoje: date, r: investimentos.ResumoInvestimentos, ativas: list[Posicao | dict]) -> None:
+        ganhos = [
+            (_ativo_de(p).ticker or _ativo_de(p).nome, p["resultado"]) if isinstance(p, dict) else (p.ativo.nome, p.rendimento)
+            for p in ativas if (p["resultado"] is not None if isinstance(p, dict) else p.aportado)
+        ]
+        estimativa = renda_variavel.estimar_proventos_carteira(self.conn, hoje)
+        self._sem_cotacao = sum(isinstance(p, dict) and p["cotacao"] is None and p["quantidade"] > 0 for p in ativas)
+        nota, alerta = nota_da_carteira(self.conn, self._status, self._atualizando, self._sem_cotacao)
+        self._dados = DadosCarteira(
+            hoje=hoje, total=r.patrimonio["total"],
+            tipos=[(t, NOMES_TIPO[t], sum(_valor_no_total(p) for p in ativas if _ativo_de(p).tipo == t)) for t in ORDEM_DOS_GRUPOS],
+            meses=investimentos.por_mes(self.conn, hoje), progresso=r.progresso, rende=r.rendimento_ano.centavos, pct_cdi=r.pct_cdi,
+            ganhos=sorted(ganhos, key=lambda g: -g[1]), recebidos=renda_variavel.proventos_recebidos_no_ano(self.conn, hoje),
+            proventos=renda_variavel.proventos_por_mes(self.conn, hoje),
+            estimados=[(date.fromisoformat(f"{m}-01"), int(c)) for m, c in zip(estimativa["mes"], estimativa["centavos"], strict=True)],
+            previsao=r.previsao, nota=nota, alerta=alerta, dica=texto_do_selo(self.conn, self._status, self._atualizando),
+        )
+        self.mira.definir(self._dados)
+        self.detalhe.definir(self._dados)
+
     # --- Dados ------------------------------------------------------------------------
     def recarregar(self) -> None:
         hoje = self._hoje()
+        self._aplicar_tema()
         r = investimentos.resumo(self.conn, hoje)
         posicoes = investimentos.listar(self.conn, hoje, incluir_encerrados=True)
         acoes = renda_variavel.listar(self.conn, hoje, incluir_encerrados=True)
         ativas = [p for p in posicoes if p.ativo.ativo] + [p for p in acoes if p["ativo"].ativo]
         encerrados = [p for p in posicoes if not p.ativo.ativo] + [p for p in acoes if not p["ativo"].ativo]
 
-        self._carregar_numeros(r)
-        self._cartao_grafico.titulo.setText(f"Patrimônio em {hoje.year}")
-        self.grafico.definir(investimentos.serie_patrimonio_no_ano(self.conn, hoje), hoje.year)
-        self._carregar_selo()
-
-        self._carregar_proventos(hoje, [p for p in acoes if p["ativo"].ativo])
-        por_tipo = pd.DataFrame(
-            [(NOMES_TIPO[_ativo_de(p).tipo], _valor_do_grupo(p)) for p in ativas], columns=["categoria", "centavos"]
-        ).groupby("categoria", as_index=False)["centavos"].sum()
-        por_tipo = por_tipo[por_tipo["centavos"] > 0]
-        self.composicao.definir(top_com_outros(por_tipo), hoje.year, hoje.month, True,
-                                vazio=("Nada aplicado ainda", "Cadastre um investimento pra ver a divisão"))
+        if self._grandark:
+            self._carregar_grandark(hoje, r, ativas)
+        else:
+            self._carregar_classico(hoje, r, ativas, [p for p in acoes if p["ativo"].ativo])
 
         self._esvaziar()
-        if ativas or (self._mostrar_encerrados and encerrados):
+        if not self._grandark and (ativas or (self._mostrar_encerrados and encerrados)):
             self._lista.addWidget(CabecalhoTabela())
         for tipo in ORDEM_DOS_GRUPOS:
-            for p in ativas:
-                if _ativo_de(p).tipo == tipo:
-                    self._lista.addWidget(self._montar_linha(p))
+            grupo = [p for p in ativas if _ativo_de(p).tipo == tipo]
+            if self._grandark and grupo:
+                self._lista.addWidget(TituloGrupo(tipo, NOMES_TIPO[tipo], sum(map(_valor_no_total, grupo))))
+            for p in grupo:
+                self._lista.addWidget(self._montar_linha(p))
         if self._mostrar_encerrados and encerrados:
             self._lista.addWidget(_rotulo("Encerrados", "GrupoNome"))
             for p in encerrados:
@@ -646,6 +799,22 @@ class AbaInvestimentos(QScrollArea):
         self.botao_encerrados.setText(
             "Esconder encerrados" if self._mostrar_encerrados else f"Mostrar encerrados ({len(encerrados)})"
         )
+
+    def _carregar_classico(
+        self, hoje: date, r: investimentos.ResumoInvestimentos, ativas: list[Posicao | dict], acoes: list[dict]
+    ) -> None:
+        self._carregar_numeros(r)
+        self._cartao_grafico.titulo.setText(f"Patrimônio em {hoje.year}")
+        self.grafico.definir(investimentos.serie_patrimonio_no_ano(self.conn, hoje), hoje.year)
+        self._carregar_selo()
+
+        self._carregar_proventos(hoje, acoes)
+        por_tipo = pd.DataFrame(
+            [(NOMES_TIPO[_ativo_de(p).tipo], _valor_do_grupo(p)) for p in ativas], columns=["categoria", "centavos"]
+        ).groupby("categoria", as_index=False)["centavos"].sum()
+        por_tipo = por_tipo[por_tipo["centavos"] > 0]
+        self.composicao.definir(top_com_outros(por_tipo), hoje.year, hoje.month, True,
+                                vazio=("Nada aplicado ainda", "Cadastre um investimento pra ver a divisão"))
 
     def _carregar_numeros(self, r: investimentos.ResumoInvestimentos) -> None:
         pat = r.patrimonio
@@ -681,6 +850,10 @@ class AbaInvestimentos(QScrollArea):
 
     def _carregar_selo(self) -> None:
         self.selo.setText(texto_do_selo(self.conn, self._status, self._atualizando))
+        if self._grandark and self._dados is not None:
+            nota, alerta = nota_da_carteira(self.conn, self._status, self._atualizando, self._sem_cotacao)
+            self._dados = replace(self._dados, nota=nota, alerta=alerta, dica=self.selo.text())
+            self.mira.definir(self._dados)
 
     def definir_status(self, status: dict | None = None, atualizando: bool = False) -> None:
         """Chamado pela janela: o resultado da última busca de taxas (ou que uma está em andamento)."""
@@ -696,7 +869,7 @@ class AbaInvestimentos(QScrollArea):
 
     def _montar_linha(self, p: Posicao | dict) -> LinhaInvestimento:
         cartao = self._montar_cartao(p)
-        linha = LinhaInvestimento(p, cartao, _ativo_de(p).id in self._abertas)
+        linha = (LinhaCompacta if self._grandark else LinhaInvestimento)(p, cartao, _ativo_de(p).id in self._abertas)
         linha.alternada.connect(self.alternar_linha)
         return linha
 
@@ -811,6 +984,12 @@ class AbaInvestimentos(QScrollArea):
                 cartao.form.mostrar_erro(str(erro))
             return
         self._avisar(mensagem)
+        self._focar_linha(ativo_id)
+
+    def _focar_linha(self, ativo_id: int) -> None:
+        """A lista foi refeita: o foco do teclado volta para a linha do investimento."""
+        if isinstance(linha := self._linha(ativo_id), LinhaCompacta):
+            linha.focar()
 
     def _cartao_qualquer(self, ativo_id: int) -> CartaoAtivo | CartaoAcao | None:
         return self.cartao_do_ativo(ativo_id) or self.cartao_da_acao(ativo_id)
@@ -876,6 +1055,7 @@ class AbaInvestimentos(QScrollArea):
                 cartao.form.mostrar_erro(str(erro))
             return
         self._avisar(mensagem)
+        self._focar_linha(ativo_id)
 
     def encerrar(self, ativo_id: int) -> None:
         try:
@@ -952,10 +1132,7 @@ class AbaInvestimentos(QScrollArea):
         return self._abrir_dialogo(ativo_id)
 
     def resizeEvent(self, evento) -> None:
-        estreita = evento.size().width() < LARGURA_LADO_A_LADO
-        direcao = QBoxLayout.Direction.TopToBottom if estreita else QBoxLayout.Direction.LeftToRight
-        if self._linha_graficos.direction() != direcao:
-            self._linha_graficos.setDirection(direcao)
+        self._dispor(evento.size().width())
         self._colunas_completas = evento.size().width() >= LARGURA_COLUNAS_COMPLETAS
         self._aplicar_colunas()
         super().resizeEvent(evento)

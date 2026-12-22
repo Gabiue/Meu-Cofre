@@ -38,7 +38,7 @@ from functools import cached_property, cache
 import pandas as pd
 
 from meu_cofre import cotacoes, db, indicadores, metas, renda_variavel
-from meu_cofre.lancamentos import formatar_brl
+from meu_cofre.lancamentos import formatar_brl, somar_meses
 
 NOME_CONTA = "Investimentos"
 NOME_CAIXINHAS = "Caixinhas (metas)"
@@ -982,6 +982,28 @@ def serie_patrimonio_no_ano(conn: sqlite3.Connection, hoje: date) -> pd.DataFram
     df = pd.DataFrame(linhas, columns=["data", "centavos", "projetado"])
     df["data"] = pd.to_datetime(df["data"])
     return df.astype({"centavos": "int64", "projetado": "bool"})
+
+
+@dataclass(frozen=True)
+class MesInvestido:
+    """`patrimonio`: o guardado no fim do mês (no mês de hoje, o de hoje); `aportes`: o que entrou menos o que saiu."""
+
+    mes: date  # dia 1
+    patrimonio: int
+    aportes: int
+
+
+def por_mes(conn: sqlite3.Connection, hoje: date, meses: int = 12, minimo: int = 6) -> list[MesInvestido]:
+    """Os últimos `meses` até o de hoje. Os do começo sem nada guardado saem, até sobrarem `minimo`."""
+    ctx = _Contexto(conn, hoje)
+    lista = []
+    for k in range(meses - 1, -1, -1):
+        mes = somar_meses(hoje.replace(day=1), -k)
+        fim = min(hoje, mes.replace(day=calendar.monthrange(mes.year, mes.month)[1]))
+        lista.append(MesInvestido(mes, ctx.total(fim), sum(v for _n, v in aportes_do_mes(conn, mes.year, mes.month))))
+    while len(lista) > minimo and not (lista[0].patrimonio or lista[0].aportes):
+        lista.pop(0)
+    return lista
 
 
 @dataclass(frozen=True)

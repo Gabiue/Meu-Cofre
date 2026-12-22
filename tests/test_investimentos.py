@@ -791,3 +791,17 @@ def test_resumo_junta_os_numeros_do_topo(conn):
     assert r.progresso == inv.progresso_do_mes(conn, HOJE) and r.progresso.aportado == 30_000
     assert r.rendimento_ano == inv.rendimento_portfolio(conn, date(2026, 1, 1), HOJE)
     assert r.pct_cdi == pytest.approx(100.0, abs=0.05)
+
+
+def test_por_mes_traz_patrimonio_e_aportes_ate_hoje(conn):
+    vazio = inv.por_mes(conn, HOJE)
+    assert [m.mes.month for m in vazio] == [5, 6, 7, 8, 9, 10] and not any(m.patrimonio or m.aportes for m in vazio)
+    cdb = _novo(conn)
+    _aportar(conn, cdb, 100_000, date(2026, 2, 10))
+    _aportar(conn, cdb, 50_000, date(2026, 10, 5))
+    inv.resgatar(conn, cdb, 20_000, id_conta(conn, "Inter"), date(2026, 9, 3))
+    meses = inv.por_mes(conn, HOJE)
+    assert meses[0].mes == date(2026, 2, 1) and len(meses) == 9  # antes de fevereiro não havia nada
+    assert [m.aportes for m in meses] == [100_000, 0, 0, 0, 0, 0, 0, -20_000, 50_000]
+    assert meses[-1].patrimonio == inv.patrimonio(conn, HOJE)["total"] and meses[-2].patrimonio == 80_000
+    assert len(inv.por_mes(conn, HOJE, meses=6)) == 6

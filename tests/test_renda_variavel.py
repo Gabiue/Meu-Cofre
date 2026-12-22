@@ -430,3 +430,14 @@ def test_renda_variavel_pode_ser_importado_antes_de_investimentos():
 
     codigo = "from meu_cofre import renda_variavel; from meu_cofre import investimentos"
     assert subprocess.run([sys.executable, "-c", codigo], capture_output=True).returncode == 0
+
+
+def test_proventos_por_mes(conn):
+    a = _ativo(conn)
+    rv.comprar(conn, a, date(2026, 1, 5), 100, 3_000)
+    for tipo, dia, valor in (("dividendo", date(2026, 4, 30), 900), ("dividendo", date(2026, 5, 1), 1_000),
+                             ("jcp", date(2026, 10, 2), 500), ("dividendo", date(2026, 10, 20), 700)):
+        rv.registrar_provento(conn, a, tipo, dia, valor)
+    meses = rv.proventos_por_mes(conn, date(2026, 10, 15))
+    assert meses[0] == (date(2026, 5, 1), 1_000) and meses[-1] == (date(2026, 10, 1), 500)  # abril saiu, dia 20 ainda não chegou
+    assert len(meses) == 6 and sum(v for _m, v in meses) == 1_500

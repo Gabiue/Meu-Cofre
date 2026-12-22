@@ -716,3 +716,40 @@ def test_nome_de_imagem_com_caminho_nao_sai_da_pasta(conn, tmp_path):
     assert metas.caminho_imagem(conn, metas.obter(conn, m)) is None
     metas.trocar_imagem(conn, m, None)
     assert fora.read_text() == "não pode sumir"
+
+
+# --- O plano mês a mês ---------------------------------------------------------------------------------------
+
+
+def _plano(conn, m, hoje=HOJE):
+    return metas.plano(metas.obter(conn, m, hoje), metas.evolucao(conn, m, hoje), hoje)
+
+
+def test_plano_com_prazo_desconta_o_que_ja_entrou_no_mes(conn):
+    m = _meta(conn)  # 1.500 em 6 meses
+    p = _plano(conn, m)
+    assert (p.falta_no_mes, p.por_mes, p.fim) == (25_000, 25_000, date(2027, 3, 1))
+    assert [p.previsto(i) for i in (0, 1, 5, 9)] == [25_000, 50_000, 150_000, 150_000]
+    _guardar(conn, m, 10_000)
+    assert _plano(conn, m).falta_no_mes == 15_000 and _plano(conn, m).base == 25_000
+    _guardar(conn, m, 65_000)  # adiantou: os próximos meses pedem menos
+    p = _plano(conn, m)
+    assert (p.falta_no_mes, p.base, p.por_mes) == (0, 75_000, 15_000)
+
+
+def test_plano_mensal_com_o_mes_ja_guardado_comeca_no_seguinte(conn):
+    m = _meta(conn, modo="mensal", mensal=50_000)
+    assert _plano(conn, m).fim == date(2026, 12, 1)
+    _guardar(conn, m, 50_000)
+    p = _plano(conn, m)
+    assert (p.falta_no_mes, p.por_mes, p.fim) == (0, 50_000, date(2026, 12, 1))
+
+
+def test_plano_no_ultimo_mes_vencido_e_cumprido_termina_agora(conn):
+    m = _meta(conn, prazo=date(2026, 11, 1))
+    for hoje in (date(2026, 11, 3), date(2027, 2, 3)):
+        p = _plano(conn, m, hoje)
+        assert (p.falta_no_mes, p.por_mes, p.fim) == (150_000, 0, hoje.replace(day=1))
+    _guardar(conn, m, 160_000)
+    p = _plano(conn, m)
+    assert (p.falta_no_mes, p.por_mes, p.fim) == (0, 0, date(2026, 10, 1))

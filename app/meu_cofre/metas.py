@@ -372,6 +372,40 @@ def evolucao(conn: sqlite3.Connection, meta_id: int, hoje: date) -> list[tuple[d
     return pontos
 
 
+@dataclass(frozen=True)
+class Plano:
+    """O caminho de uma meta ativa a partir do mês de hoje.
+
+    `falta_no_mes`: quanto ainda guardar neste mês; `base`: o guardado no fim dele se isso for cumprido;
+    `por_mes`: quanto guardar em cada mês seguinte (0 se este é o último); `fim`: mês em que o alvo é atingido.
+    """
+
+    alvo: int
+    falta_no_mes: int
+    base: int
+    por_mes: int
+    fim: date
+
+    def previsto(self, meses: int) -> int:
+        """Guardado no fim do mês que está `meses` à frente do atual."""
+        return min(self.alvo, self.base + self.por_mes * meses)
+
+
+def plano(m: Meta, pontos: list[tuple[date, int]], hoje: date) -> Plano:
+    """O plano da meta, com `pontos` de `evolucao`. O que já entrou neste mês conta para a parte dele."""
+    alvo, antes = m.valor_alvo_centavos, pontos[-2][1] if len(pontos) > 1 else 0
+    do_mes = mensal_para_prazo(alvo - antes, hoje, m.prazo) if m.modo == "prazo" else m.mensal_centavos
+    ate_aqui = min(alvo, antes + do_mes)
+    base = max(m.guardado, ate_aqui)
+    resto = alvo - base
+    por_mes, fim = 0, _indice(hoje)
+    if resto > 0 and m.modo == "prazo":  # sobrou resto: o prazo é depois deste mês
+        por_mes, fim = _teto(resto, _indice(m.prazo) - fim), _indice(m.prazo)
+    elif resto > 0:
+        por_mes, fim = m.mensal_centavos, fim + _teto(resto, m.mensal_centavos)
+    return Plano(alvo, max(0, ate_aqui - m.guardado), base, por_mes, _mes(fim))
+
+
 def ritmo_medio(conn: sqlite3.Connection, meta_id: int, hoje: date) -> int | None:
     """Quanto entrou de fato na meta por mês (guardado − retirado), em média, nos últimos MESES_DA_SOBRA meses
     completos desde que ela existe. None se ainda não houve mês completo (a meta é deste mês)."""

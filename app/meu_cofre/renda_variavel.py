@@ -481,6 +481,21 @@ def proventos_recebidos_no_ano(conn: sqlite3.Connection, hoje: date) -> int:
     ).fetchone()[0]
 
 
+def proventos_por_mes(conn: sqlite3.Connection, hoje: date, meses: int = 6) -> list[tuple[date, int]]:
+    """(dia 1, centavos recebidos) dos últimos `meses` até o de hoje."""
+    inicio = somar_meses(hoje.replace(day=1), 1 - meses)
+    recebidos = dict(
+        conn.execute(
+            """
+            SELECT substr(data, 1, 7), SUM(valor_centavos) FROM operacoes_rv
+            WHERE tipo IN ('dividendo', 'jcp', 'rendimento') AND data >= ? AND data <= ? GROUP BY 1
+            """,
+            (inicio.isoformat(), hoje.isoformat()),
+        ).fetchall()
+    )
+    return [(m, recebidos.get(f"{m:%Y-%m}", 0)) for m in (somar_meses(inicio, k) for k in range(meses))]
+
+
 def _um_ano_depois(d: date, anos: int = 1) -> date:
     try:
         return d.replace(year=d.year + anos)

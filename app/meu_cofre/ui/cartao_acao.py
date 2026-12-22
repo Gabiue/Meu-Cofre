@@ -540,7 +540,7 @@ class CartaoAcao(QFrame):
         coluna.addWidget(self.celulas)
         coluna.addWidget(self.form)
         coluna.addWidget(self.lista_historico)
-        coluna.addLayout(self._fila)
+        coluna.addLayout(self.fila_acoes)
         topo.addWidget(self.botao_menu)
 
     # --- Números ---------------------------------------------------------------------
@@ -610,6 +610,7 @@ class CartaoAcao(QFrame):
     # --- Ações ---------------------------------------------------------------------------
     def _montar_acoes(self, p: dict, encerrado: bool) -> None:
         self.botao_comprar = _compacto(BotaoPrimario("Comprar"))
+        self.botao_comprar.setProperty("discreto", True)  # Grandark: o botão limão é o de novo investimento
         self.botao_comprar.clicked.connect(lambda: self.comprar.emit(self.id_ativo))
         self.botao_vender = _compacto(BotaoSecundario("Vender"))
         self.botao_vender.setEnabled(p["quantidade"] > 0)
@@ -629,14 +630,14 @@ class CartaoAcao(QFrame):
         self.botao_encerrar.setToolTip("Tira da lista (o histórico fica). Venda todas as cotas antes")
         self.botao_editar.setVisible(not encerrado)
         self.botao_encerrar.setVisible(not encerrado)
-        self._fila = QHBoxLayout()
-        self._fila.setSpacing(tema.ESPACO)
+        self.fila_acoes = QHBoxLayout()
+        self.fila_acoes.setSpacing(tema.ESPACO)
         principais = [self.botao_reativar] if encerrado else [self.botao_comprar, self.botao_vender, self.botao_provento]
         for w in (self.botao_comprar, self.botao_vender, self.botao_provento, self.botao_reativar):
             w.setVisible(w in principais)
         for w in principais:
-            self._fila.addWidget(w)
-        self._fila.addStretch(1)
+            self.fila_acoes.addWidget(w)
+        self.fila_acoes.addStretch(1)
 
     def abrir_form(self, modo: str, hoje: date, contas: list[tuple[int, str]]) -> None:
         """`modo`: "comprar", "vender" ou "provento"."""

@@ -6,6 +6,9 @@ uma com as suas compras e a parcela destacada ("2/6").
 "Marcar como paga" abre a confirmação aqui mesmo (valor, conta de origem, data); pagar menos que o total deixa
 a fatura "parcial" (mostra o restante e deixa pagar de novo). Logo após pagar, o destaque oferece "Desfazer";
 a fatura paga também tem "Desfazer pagamento" (o último), com confirmação na linha. `alterado(mensagem)` avisa a janela principal.
+
+No tema Grandark o topo é a `LaminaFaturas` e as compras de uma fatura por vez ficam ao lado das outras faturas. Os dados
+e as ações são os mesmos.
 """
 
 import sqlite3
@@ -15,6 +18,7 @@ from datetime import date
 import pandas as pd
 from PySide6.QtCore import QDate, Qt, Signal
 from PySide6.QtWidgets import (
+    QBoxLayout,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -33,6 +37,7 @@ from meu_cofre.faturas import Fatura
 from meu_cofre.lancamentos import formatar_brl, nome_com_final, para_centavos
 from meu_cofre.ui import logos, tema
 from meu_cofre.ui.carteira import Carteira
+from meu_cofre.ui.ciclos import APOIO, LILAS, CategoriasCiclos
 from meu_cofre.ui.componentes import (
     BotaoPrimario,
     BotaoSecundario,
@@ -48,9 +53,13 @@ from meu_cofre.ui.componentes import (
 )
 from meu_cofre.ui.dialogo_contas import detalhe_cartao
 from meu_cofre.ui.graficos import MESES, MESES_CURTOS, EstadoVazio, PainelRosca
+from meu_cofre.ui.grandark import margem_lateral
+from meu_cofre.ui.lamina import APAGADA, DETALHE, LaminaFaturas, LinhaFatura, Placa, dia_e_mes
 
 LARGURA_MINIMA_BLOCO = 300
 LARGURA_ROSCA_LADO_A_LADO = 960  # largura do painel: janela de ~1100 px pra cima fica lado a lado
+LARGURA_DUAS_COLUNAS = 1100  # Grandark: abaixo disso as outras faturas descem
+LARGURA_COM_CATEGORIA = 600  # Grandark: a linha da compra só mostra o nome da categoria a partir daqui
 _PAG_ACOES, _PAG_CONFIRMAR = 0, 1
 
 
@@ -72,6 +81,13 @@ def mes_da_referencia(referencia: str, hoje: date) -> str:
     """"novembro" (com o ano, se não for o de hoje: "janeiro de 2027")."""
     ano, mes = int(referencia[:4]), int(referencia[5:])
     return MESES[mes - 1] + (f" de {ano}" if ano != hoje.year else "")
+
+
+def mes_proximo(f: Fatura, hoje: date) -> str:
+    """Só "janeiro" enquanto não há dúvida de qual janeiro é; a partir de meio ano de distância, com o ano."""
+    ano, mes = int(f.referencia[:4]), int(f.referencia[5:])
+    distancia = abs((ano - hoje.year) * 12 + mes - hoje.month)
+    return MESES[mes - 1] + (f" de {ano}" if distancia >= 6 and ano != hoje.year else "")
 
 
 def titulo_da_fatura(f: Fatura, hoje: date) -> str:
@@ -112,6 +128,38 @@ def detalhe_da_fatura(f: Fatura) -> str:
         return f"Pago {formatar_brl(f.pago_centavos)} · falta {formatar_brl(f.restante_centavos)} · vence {_dia_mes(f.vencimento)}"
     verbo = "fechou" if f.situacao == "fechada" else "fecha"
     return f"{verbo} {_dia_mes(f.fechamento)} · vence {_dia_mes(f.vencimento)}"
+
+
+def pergunta_desfazer(f: Fatura) -> str:
+    """A confirmação de desfazer o pagamento mais recente da fatura."""
+    ultimo, varios = f.pagamentos[-1], len(f.pagamentos) > 1
+    quando = f"o último pagamento ({formatar_brl(ultimo['valor_centavos'])} em {_dia_mes(ultimo['data'])})" if varios else "o pagamento"
+    depois = "." if varios else " e a fatura volta a ficar em aberto."
+    return f"Desfazer {quando}? O dinheiro volta pra conta{depois}"
+
+
+def prazo_da_fatura(f: Fatura, hoje: date) -> tuple[str, str]:
+    """Grandark: ("Vence em 4 dias, 26 dez", cor da emenda) de uma fatura a pagar."""
+    dias = (f.vencimento - hoje).days
+    if dias < 0:
+        texto = f"Venceu há {_dias(-dias)}"
+    else:
+        texto = "Vence hoje" if dias == 0 else "Vence amanhã" if dias == 1 else f"Vence em {dias} dias"
+    cor = tema.VERMELHO if dias < 0 else tema.LIMAO if dias <= 7 else APAGADA
+    return f"{texto}, {dia_e_mes(f.vencimento)}", cor
+
+
+def fracao_paga(lista: list[Fatura]) -> float:
+    """Quanto já foi pago (0 a 1) da fatura do cartão que pede atenção; sem nenhuma a pagar, a última fechada."""
+    a_pagar = _a_pagar(lista)
+    if a_pagar:
+        return min(1, a_pagar[0].pago_centavos / a_pagar[0].total_centavos)
+    return 1.0 if any(f.paga for f in lista) else 0.0
+
+
+def _a_pagar(lista: list[Fatura]) -> list[Fatura]:
+    """As fechadas com algo a pagar, da que vence primeiro à última."""
+    return sorted((f for f in lista if f.situacao in ("fechada", "parcial") and f.total_centavos > 0), key=lambda f: f.vencimento)
 
 
 # --- Confirmação de pagamento ----------------------------------------------------------------
@@ -262,6 +310,18 @@ class LinhaCompra(QFrame):
         self.valor.setMinimumWidth(100)
         self.valor.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
+        self._grandark = tema.modo_atual == "grandark"
+        if self._grandark:
+            self.setFixedHeight(46)
+            linha.setContentsMargins(0, 0, 0, 0)
+            linha.setSpacing(12)
+            self.valor.setMinimumWidth(115)
+            marcador = _rotulo("", "ItemMarcador")
+            marcador.setFixedSize(32, 32)
+            marcador.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            marcador.setPixmap(logos.pixmap_de_contorno(logos.icone_da_categoria(categoria), LILAS, 18))
+            marcador.setToolTip(categoria)
+            linha.addWidget(marcador)
         linha.addWidget(self.data)
         linha.addWidget(self.descricao)
         linha.addWidget(self.parcela, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -269,6 +329,11 @@ class LinhaCompra(QFrame):
         linha.addWidget(self.categoria)
         linha.addWidget(self.pago)
         linha.addWidget(self.valor)
+
+    def resizeEvent(self, evento) -> None:
+        super().resizeEvent(evento)
+        if self._grandark:  # em meia tela o ícone já diz a categoria
+            self.categoria.setVisible(evento.size().width() >= LARGURA_COM_CATEGORIA)
 
 
 class FaturaCard(QFrame):
@@ -327,7 +392,8 @@ class FaturaCard(QFrame):
         coluna.addWidget(separador)
         periodo = f"Compras de {_dia_mes(f.inicio)} a {_dia_mes(date.fromordinal(f.fim_exclusivo.toordinal() - 1))}"
         cab_corpo = _rotulo(periodo, "ItemDetalhe")
-        cab_corpo.setContentsMargins(tema.ESPACO, tema.ESPACO, 0, 4)
+        recuo = 0 if tema.modo_atual == "grandark" else tema.ESPACO
+        cab_corpo.setContentsMargins(recuo, tema.ESPACO, 0, 2 * tema.ESPACO - recuo - 4)
         coluna.addWidget(cab_corpo)
         self.linhas: list[LinhaCompra] = []
         for c in f.lancamentos.itertuples():
@@ -342,7 +408,7 @@ class FaturaCard(QFrame):
             coluna.addWidget(linha)
         if not self.linhas:
             vazio = _rotulo("Nenhuma compra nesta fatura ainda", "ItemDetalhe")
-            vazio.setContentsMargins(tema.ESPACO, 4, 0, tema.ESPACO)
+            vazio.setContentsMargins(recuo, 4, 0, tema.ESPACO)
             coluna.addWidget(vazio)
         self._acoes = self._montar_acoes(f, confirmando_desfazer)
         if self._acoes is not None:
@@ -401,10 +467,7 @@ class FaturaCard(QFrame):
         linha = QHBoxLayout(confirma)
         linha.setContentsMargins(tema.ESPACO, tema.ESPACO, tema.ESPACO, 0)
         linha.setSpacing(tema.ESPACO)
-        ultimo = f.pagamentos[-1]
-        quando = f"o último pagamento ({formatar_brl(ultimo['valor_centavos'])} em {_dia_mes(ultimo['data'])})" if len(f.pagamentos) > 1 else "o pagamento"
-        depois = "." if len(f.pagamentos) > 1 else " e a fatura volta a ficar em aberto."
-        texto = _rotulo(f"Desfazer {quando}? O dinheiro volta pra conta{depois}", "ConfirmaTexto")
+        texto = _rotulo(pergunta_desfazer(f), "ConfirmaTexto")
         texto.setWordWrap(True)
         linha.addWidget(texto, 1)
         self.botao_nao = BotaoSecundario("Não")
@@ -456,6 +519,9 @@ class AbaCartoes(QScrollArea):
         self._ref_rosca: str | None = None
         self._seg_fatura: Segmentado | None = None
         self._seg_opcoes: tuple[str, ...] = ()
+        self._grandark: bool | None = None
+        self._ref_compras: str | None = None  # Grandark: a fatura cujas compras estão à mostra (None = a do destaque)
+        self._ref_desfazer: str | None = None  # Grandark: a fatura do "Desfazer" do topo
 
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
@@ -466,6 +532,8 @@ class AbaCartoes(QScrollArea):
         m = 3 * tema.ESPACO
         coluna.setContentsMargins(m, m, m, m)
         coluna.setSpacing(m)
+        self._coluna = coluna
+        self._montar_grandark(coluna)
         coluna.addWidget(self._montar_destaque())
         coluna.addWidget(self._montar_rosca())
         coluna.addWidget(self._montar_lista())
@@ -477,6 +545,67 @@ class AbaCartoes(QScrollArea):
         self.recarregar()
 
     # --- Montagem --------------------------------------------------------------------
+    def _montar_grandark(self, coluna: QVBoxLayout) -> None:
+        """As peças do tema Grandark: a lâmina no topo, as compras de uma fatura e, ao lado, as outras faturas."""
+        self._titulo = _rotulo("Cartões", "TituloCiclos")
+        self.lamina = LaminaFaturas()
+        self.lamina.escolhido.connect(self.selecionar_cartao)
+        self.lamina.pagar.connect(self.pedir_pagamento_da_proxima)
+        self.lamina.desfazer.connect(self._pedir_desfazer_do_topo)
+        self.confirma_desfazer = QFrame()
+        self.confirma_desfazer.setObjectName("FormPagamento")
+        linha = QHBoxLayout(self.confirma_desfazer)
+        linha.setContentsMargins(26, 14, 26, 14)
+        linha.setSpacing(12)
+        self.texto_desfazer = _rotulo("", "ConfirmaTexto")
+        self.texto_desfazer.setWordWrap(True)
+        self.botao_nao_desfazer = BotaoSecundario("Não")
+        self.botao_nao_desfazer.clicked.connect(self._cancelar_desfazer_do_topo)
+        self.botao_sim_desfazer = QPushButton("Sim, desfazer")
+        self.botao_sim_desfazer.setObjectName("BotaoPerigo")
+        self.botao_sim_desfazer.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.botao_sim_desfazer.clicked.connect(lambda: self.desfazer_pagamento(self._ref_desfazer))
+        linha.addWidget(self.texto_desfazer, 1)
+        linha.addWidget(self.botao_nao_desfazer)
+        linha.addWidget(self.botao_sim_desfazer)
+
+        self._escolha_compras = QHBoxLayout()
+        escolha = QWidget()
+        escolha.setLayout(self._escolha_compras)
+        self._escolha_compras.setContentsMargins(0, 0, 0, 0)
+        self._cartao_compras = self._cartao_com_icone("Compras", "credit-card", escolha)
+        self._cartao_outras = self._cartao_com_icone("Outras faturas", "repeat")
+        self._outras = QVBoxLayout()
+        self._outras.setSpacing(0)
+        self._outras.setContentsMargins(0, 0, 0, 0)
+        self._cartao_outras.corpo.addLayout(self._outras)
+        self.categorias = CategoriasCiclos()
+        self._corpo = QWidget()
+        self._colunas = QBoxLayout(QBoxLayout.Direction.LeftToRight, self._corpo)
+        self._colunas.setContentsMargins(0, 0, 0, 0)
+        self._colunas.setSpacing(20)
+        lateral = QWidget()
+        lado = QVBoxLayout(lateral)
+        lado.setContentsMargins(0, 0, 0, 0)
+        lado.setSpacing(20)
+        lado.addWidget(self._cartao_outras)
+        lado.addWidget(self.categorias)
+        self._colunas.addWidget(self._cartao_compras, 13, Qt.AlignmentFlag.AlignTop)
+        self._colunas.addWidget(lateral, 8, Qt.AlignmentFlag.AlignTop)
+        for w in (self._titulo, self.lamina, self.confirma_desfazer, self._corpo):
+            coluna.addWidget(w)
+
+    @staticmethod
+    def _cartao_com_icone(titulo: str, icone: str, acao: QWidget | None = None) -> Cartao:
+        cartao = Cartao(titulo, acao=acao)
+        cartao.layout().setContentsMargins(26, 18, 26, 14)
+        cartao.layout().setSpacing(7)
+        cartao.titulo.setMinimumHeight(34)
+        simbolo = QLabel()
+        simbolo.setPixmap(logos.pixmap_de_contorno(logos.interface(icone), LILAS, 22))
+        cartao.layout().itemAt(0).layout().insertWidget(0, simbolo)
+        return cartao
+
     def _montar_destaque(self) -> Cartao:
         self._cartao_destaque = Cartao("Cartão", "Cartão")
         self._fechada = NumeroDestaque("Fatura fechada", "", "")
@@ -569,7 +698,7 @@ class AbaCartoes(QScrollArea):
         if cartao_id == self._cartao_id:
             return
         self._cartao_id = cartao_id
-        self._pagando = self._desfazendo = self._pago_agora = None
+        self._pagando = self._desfazendo = self._pago_agora = self._ref_compras = None
         self._mostrar_pagas = False
         self.recarregar()
 
@@ -579,40 +708,219 @@ class AbaCartoes(QScrollArea):
             conta = cadastros.obter_conta(self.conn, id_)
             rotulo = conta["nome"] + (" (desativado)" if nome.endswith("(desativado)") else "")
             cartoes.append((id_, rotulo, f"•••• {conta['final']}" if conta["final"] else ""))
-        self.carteira.definir(cartoes, self._cartao_id)
+        (self.lamina if self._grandark else self.carteira).definir(cartoes, self._cartao_id)
 
     def recarregar(self) -> None:
         hoje = self._hoje()
         self._cartoes = self._cartoes_da_aba()
         existe = bool(self._cartoes)
+        self._aplicar_tema()
         self._vazio.setVisible(not existe)
-        self._cartao_destaque.setVisible(existe)
-        self._cartao_rosca.setVisible(existe)
-        self._cartao_lista.setVisible(existe)
+        for w in (self._cartao_destaque, self._cartao_rosca, self._cartao_lista):
+            w.setVisible(existe and not self._grandark)
+        for w in (self.lamina, self._corpo):
+            w.setVisible(existe and self._grandark)
         if not existe:
             self._cartao_id = None
+            self.form.setVisible(False)
+            self.confirma_desfazer.setVisible(False)
             return
         if self._cartao_id not in dict(self._cartoes):
             self._cartao_id = self._cartoes[0][0]
-            self._pagando = self._desfazendo = None
+            self._pagando = self._desfazendo = self._ref_compras = None
         self._atualizar_carteira()
 
         cartao = cadastros.obter_conta(self.conn, self._cartao_id)
         lista = faturas.faturas_do_cartao(self.conn, self._cartao_id, hoje)
         nome = nome_com_final(cartao["nome"], cartao["final"])
+        if self._grandark:
+            self._carregar_grandark(lista, hoje, nome)
+            return
         self._cartao_destaque.titulo.setText(nome)
         self._cartao_destaque.subtitulo.setText(detalhe_cartao(cartao) + ("" if cartao["dia_fechamento"] else " · fatura = mês do calendário"))
         self._carregar_destaque(lista, hoje, nome)
         self._carregar_rosca(lista, hoje, nome)
         self._carregar_lista(lista, hoje)
 
+    # --- Grandark ---------------------------------------------------------------------
+    def _aplicar_tema(self) -> None:
+        ativo = tema.modo_atual == "grandark"
+        if ativo == self._grandark:
+            return
+        self._grandark = ativo
+        self.setObjectName("CartoesGrandark")
+        self._titulo.setVisible(ativo)
+        self.confirma_desfazer.setVisible(False)
+        self._desfazendo = None
+        self._coluna.setSpacing(20 if ativo else 3 * tema.ESPACO)
+        if ativo:  # a confirmação do pagamento fica logo abaixo da lâmina
+            self._coluna.insertWidget(self._coluna.indexOf(self.lamina) + 1, self.form)
+            self.form.layout().setContentsMargins(26, 18, 26, 18)
+        else:
+            self._cartao_destaque.corpo.addWidget(self.form)
+            self.form.layout().setContentsMargins(*([2 * tema.ESPACO] * 4))
+        self._dispor(self.viewport().width())
+
+    def resizeEvent(self, evento) -> None:
+        self._dispor(evento.size().width())
+        super().resizeEvent(evento)
+
+    def _dispor(self, largura: int) -> None:
+        if not self._grandark:
+            self._coluna.setContentsMargins(*([3 * tema.ESPACO] * 4))
+            return
+        margem = margem_lateral(largura)
+        self._coluna.setContentsMargins(margem, 25, margem, 40)
+        estreita = largura < LARGURA_DUAS_COLUNAS
+        for i, peso in enumerate((13, 8)):
+            self._colunas.setStretch(i, 0 if estreita else peso)
+        self._colunas.setDirection(QBoxLayout.Direction.TopToBottom if estreita else QBoxLayout.Direction.LeftToRight)
+
+    def _carregar_grandark(self, lista: list[Fatura], hoje: date, nome_cartao: str) -> None:
+        a_pagar = _a_pagar(lista)
+        fechada = self._fechada_em_destaque(a_pagar)
+        self._ref_destaque = fechada.referencia if fechada else None
+        aberta = next((f for f in lista if f.situacao == "aberta"), None)
+        pagas = sorted((f for f in lista if f.paga), key=lambda f: f.vencimento, reverse=True)
+        paga = pagas[0] if pagas and not fechada else None
+        no_topo = [f for f in (fechada or paga, aberta) if f is not None]
+        self._carregar_topo(fechada, aberta, paga, len(a_pagar), hoje)
+        self._carregar_form(fechada, hoje, nome_cartao)
+
+        # as compras à mostra: a escolhida, a que falta pagar ou a aberta
+        padrao = fechada or aberta or (lista[-1] if lista else None)
+        mostrada = next((f for f in lista if f.referencia == self._ref_compras), None) or padrao
+        if mostrada is padrao:
+            self._ref_compras = None
+        self._carregar_compras(mostrada, no_topo, hoje)
+        self._carregar_outras([f for f in lista if f not in no_topo], mostrada, hoje)
+        gastos = [] if mostrada is None else faturas.gastos_por_categoria(self.conn, self._cartao_id, mostrada.referencia).itertuples()
+        self.categorias.detalhe = mes_proximo(mostrada, hoje).capitalize() if mostrada else ""
+        self.categorias.definir({g.categoria: int(g.centavos) for g in gastos}, False)
+
+    def _carregar_topo(self, fechada: Fatura | None, aberta: Fatura | None, paga: Fatura | None, a_pagar: int, hoje: date) -> None:
+        def mes(f: Fatura) -> str:
+            return mes_proximo(f, hoje)
+
+        placa_aberta = Placa("Fatura aberta", "—", [("Nenhuma compra por vir", APOIO)])
+        if aberta:
+            dias = (aberta.fechamento - hoje).days
+            fecha = f"Fecha em {_dias(dias)}" if dias > 0 else "Fecha hoje"
+            ultimo = date.fromordinal(aberta.fim_exclusivo.toordinal() - 1)
+            placa_aberta = Placa(f"Fatura aberta · {mes(aberta)}", formatar_brl(aberta.total_centavos), [
+                (f"Compras de {dia_e_mes(aberta.inicio)} a {dia_e_mes(ultimo)}", APOIO),
+                (f"{fecha} · vence {dia_e_mes(aberta.vencimento)}", DETALHE),
+            ])
+        if fechada:
+            prazo, luz = prazo_da_fatura(fechada, hoje)
+            pago = f"Pago {formatar_brl(fechada.pago_centavos)} de {formatar_brl(fechada.total_centavos)}" if fechada.pago_centavos else "Nada pago ainda"
+            if a_pagar > 1:
+                pago += f" · mais {a_pagar - 1} a pagar"
+            principal = Placa(f"Falta pagar · fatura de {mes(fechada)}", formatar_brl(fechada.restante_centavos),
+                              [(prazo, APOIO if luz == APAGADA else luz), (pago, APOIO)])
+            secundaria = placa_aberta
+        else:
+            luz = tema.MENTA if paga else APAGADA
+            principal = placa_aberta
+            if aberta:
+                principal = placa_aberta._replace(linhas=[(placa_aberta.linhas[1][0], tema.MENTA), ("Nada fechado para pagar agora", APOIO)])
+            secundaria = Placa("Fatura fechada", "Nada a pagar", [("Nenhuma fatura fechada", DETALHE)])
+            if paga:
+                secundaria = Placa(f"Fatura de {mes(paga)}", formatar_brl(paga.total_centavos),
+                                   [(f"Paga em {dia_e_mes(paga.data_pagamento)}" if paga.data_pagamento else "Paga", tema.MENTA)])
+        pagavel = fechada or paga
+        desfaz = pagavel if pagavel and pagavel.pagamentos else None
+        self._ref_desfazer = desfaz.referencia if desfaz else None
+        fracoes = {c: fracao_paga(faturas.faturas_do_cartao(self.conn, c, hoje)) for c, _nome in self._cartoes}
+        self.lamina.definir_faturas(
+            fracoes, principal, secundaria, luz, pagar=fechada is not None and self._pagando is None,
+            desfazer=desfaz is not None, desfazer_principal=desfaz is not None and desfaz is fechada,
+        )
+        if self._desfazendo != self._ref_desfazer:
+            self._desfazendo = None
+        self.confirma_desfazer.setVisible(self._desfazendo is not None)
+        if self._desfazendo:
+            self.texto_desfazer.setText(pergunta_desfazer(desfaz))
+
+    def _carregar_compras(self, f: Fatura | None, no_topo: list[Fatura], hoje: date) -> None:
+        self._esvaziar(self._cartao_compras.corpo)
+        self._esvaziar(self._escolha_compras)
+        self._cartao_compras.setVisible(f is not None)
+        if f is None:
+            return
+        opcoes: dict[str, str] = {}  # rótulo -> referência
+        for x in no_topo if f in no_topo else [*no_topo, f]:
+            nome = MESES[int(x.referencia[5:]) - 1].capitalize()
+            opcoes[f"{nome} {x.referencia[:4]}" if nome in opcoes else nome] = x.referencia
+        self.escolha_fatura = Segmentado(list(opcoes), next(n for n, r in opcoes.items() if r == f.referencia))
+        self.escolha_fatura.setAccessibleName("Fatura das compras")
+        self.escolha_fatura.escolhido.connect(lambda nome: self.mostrar_compras(opcoes[nome]))
+        self._escolha_compras.addWidget(self.escolha_fatura)
+        self.card_compras = FaturaCard(f, hoje, True)
+        self.card_compras.cabecalho.hide()
+        self.card_compras.corpo.layout().setContentsMargins(0, 0, 0, 0)
+        if self.card_compras._acoes is not None and f in no_topo:
+            self.card_compras._acoes.hide()  # pagar e desfazer dela já estão no topo
+        self.card_compras.pagar.connect(self.pedir_pagamento)
+        self.card_compras.desfazer.connect(self.desfazer_pagamento)
+        self._cartao_compras.corpo.addWidget(self.card_compras)
+
+    def _carregar_outras(self, outras: list[Fatura], mostrada: Fatura | None, hoje: date) -> None:
+        self._esvaziar(self._outras)
+        pagas = sorted((f for f in outras if f.paga), key=lambda f: f.vencimento, reverse=True)
+        restantes = [*_a_pagar(outras), *(f for f in outras if f.situacao == "futura")]
+        visiveis = restantes + (pagas if self._mostrar_pagas else pagas[:1])
+        if mostrada in pagas and mostrada not in visiveis:
+            visiveis.append(mostrada)
+        for f in visiveis:
+            if f.paga:
+                situacao, cor = f"paga em {dia_e_mes(f.data_pagamento)}" if f.data_pagamento else "paga", tema.MENTA
+            elif f.situacao == "futura":
+                situacao, cor = f"vence {dia_e_mes(f.vencimento)}", DETALHE
+            else:
+                situacao, variante = situacao_da_fatura(f, hoje)
+                cor = tema.VERMELHO if variante == "ruim" else tema.LIMAO
+            valor = f.total_centavos if f.paga or f.situacao == "futura" else f.restante_centavos
+            linha = LinhaFatura(mes_proximo(f, hoje).capitalize(), situacao, cor, valor, f.paga, f is mostrada)
+            linha.clicked.connect(lambda _c, r=f.referencia: self.mostrar_compras(r))
+            self._outras.addWidget(linha)
+        if not visiveis:
+            self._outras.addWidget(_rotulo("Nenhuma outra fatura", "ItemDetalhe"))
+        if len(pagas) > 1:
+            botao = QPushButton("Mostrar só a última paga" if self._mostrar_pagas else f"Ver todas as pagas ({len(pagas)})")
+            botao.setObjectName("BotaoLink")
+            botao.setCursor(Qt.CursorShape.PointingHandCursor)
+            botao.clicked.connect(lambda: self.mostrar_pagas(not self._mostrar_pagas))
+            self._outras.addWidget(botao, 0, Qt.AlignmentFlag.AlignLeft)
+
+    def mostrar_compras(self, referencia: str) -> None:
+        """Grandark: troca a fatura cujas compras estão à mostra."""
+        self._ref_compras = referencia
+        self.recarregar()
+
+    def _pedir_desfazer_do_topo(self) -> None:
+        self._desfazendo, self._pagando = self._ref_desfazer, None
+        self.recarregar()
+        self.botao_nao_desfazer.setFocus()
+
+    def _cancelar_desfazer_do_topo(self) -> None:
+        self._desfazendo = None
+        self.recarregar()
+        self.lamina.botao_desfazer.setFocus()
+
+    @staticmethod
+    def _esvaziar(layout) -> None:
+        while layout.count():
+            widget = layout.takeAt(0).widget()
+            if widget is not None:
+                widget.hide()
+                widget.setParent(None)
+                widget.deleteLater()
+
     def _carregar_destaque(self, lista: list[Fatura], hoje: date, nome_cartao: str) -> None:
-        a_pagar = sorted((f for f in lista if f.situacao in ("fechada", "parcial") and f.total_centavos > 0), key=lambda f: f.vencimento)
+        a_pagar = _a_pagar(lista)
         pagas = [f for f in lista if f.situacao == "paga"]
-        escolhida = next((f for f in a_pagar if f.referencia == self._pagando), None)
-        if self._pagando and escolhida is None:
-            self._pagando = None  # a fatura mudou (paga ou sumiu) enquanto a confirmação estava aberta
-        fechada = escolhida or (a_pagar[0] if a_pagar else None)
+        fechada = self._fechada_em_destaque(a_pagar)
 
         self._ref_destaque = fechada.referencia if fechada else None
         if fechada:
@@ -649,6 +957,16 @@ class AbaCartoes(QScrollArea):
             self.pilula_aberta.definir(f"fecha em {_dias(dias)}" if dias > 0 else "fecha hoje", "neutra")
 
         self._carregar_aviso_pago(lista, hoje)
+        self._carregar_form(fechada, hoje, nome_cartao)
+
+    def _fechada_em_destaque(self, a_pagar: list[Fatura]) -> Fatura | None:
+        """A que está sendo paga; senão, a que vence primeiro."""
+        escolhida = next((f for f in a_pagar if f.referencia == self._pagando), None)
+        if self._pagando and escolhida is None:
+            self._pagando = None  # a fatura mudou (paga ou sumiu) enquanto a confirmação estava aberta
+        return escolhida or (a_pagar[0] if a_pagar else None)
+
+    def _carregar_form(self, fechada: Fatura | None, hoje: date, nome_cartao: str) -> None:
         if fechada and self._pagando == fechada.referencia:
             correntes = [(c["id"], c["nome"]) for c in lancamentos.listar_contas(self.conn) if c["tipo"] == "corrente"]
             self.form.preparar(
@@ -727,11 +1045,7 @@ class AbaCartoes(QScrollArea):
         self.recarregar()
 
     def _carregar_lista(self, lista: list[Fatura], hoje: date) -> None:
-        while self._lista.count():
-            widget = self._lista.takeAt(0).widget()
-            if widget is not None:
-                widget.setParent(None)
-                widget.deleteLater()
+        self._esvaziar(self._lista)
         abertas = [f for f in lista if f.situacao == "aberta"]
         fechadas = sorted((f for f in lista if f.situacao in ("fechada", "parcial")), key=lambda f: f.vencimento)
         futuras = [f for f in lista if f.situacao == "futura"]
@@ -765,9 +1079,12 @@ class AbaCartoes(QScrollArea):
     def pedir_pagamento(self, referencia: str) -> None:
         """Abre a confirmação de pagamento (lá em cima) pra fatura `referencia`."""
         self._pagando = referencia
-        self._pago_agora = None
+        self._pago_agora = self._desfazendo = None
         self.recarregar()
         self.verticalScrollBar().setValue(0)
+        if self._grandark:
+            self.form.valor.setFocus()
+            self.form.valor.selectAll()
 
     def pedir_pagamento_da_proxima(self) -> None:
         """Abre a confirmação pra fatura fechada em destaque (a de vencimento mais próximo)."""

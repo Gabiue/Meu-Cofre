@@ -496,4 +496,34 @@ def _qss_grandark() -> str:
 #AssinaturasGrandark #TopoCiclos #BotaoSecundario {{ background: #1d2027; border: none; }}
 #AssinaturasGrandark #TopoCiclos QPushButton:focus {{ border: 1px solid {MENTA}; }}
 #AssinaturasGrandark #TopoCiclos QPushButton:disabled {{ background: #343a31; color: #acb39d; border: none; }}
+
+#CartoesGrandark #TituloCiclos {{ font-size: 27px; font-weight: 500; }}
+#CartoesGrandark #Cartao, #CartoesGrandark #FormPagamento {{ background: #1c1e25; border: none; border-radius: 19px; }}
+#CartoesGrandark #CartaoTitulo, #CartoesGrandark #FormPagamento #NumeroRotulo {{ font-size: 20px; font-weight: 500; color: {TEXTO}; }}
+#CartoesGrandark #Segmentado {{ background: #131719; border-radius: 15px; border: 1px solid transparent; }}
+#CartoesGrandark #Segmentado:focus {{ border-color: {LIMAO}; }}
+#CartoesGrandark #SegmentadoOpcao {{ font-size: 14px; font-weight: 400; padding: 0 15px; }}
+#CartoesGrandark #SegmentadoOpcao:checked {{ color: {LIMAO}; background: #343a31; border: none; border-radius: 12px; }}
+#CartoesGrandark #FaturaCard {{ border: none; }}
+#CartoesGrandark #Separador {{ background: transparent; }}
+#CartoesGrandark #LinhaCompra {{ border-radius: 0; border-top: 1px solid #30323c; }}
+#CartoesGrandark #ItemMarcador {{ background: #2d303d; border: none; border-radius: 9px; }}
+#CartoesGrandark #CompraData, #CartoesGrandark #ItemDetalhe {{ font-size: 14px; font-weight: 400; color: #9fa3b5; }}
+#CartoesGrandark #CompraDescricao, #CartoesGrandark #CompraValor {{ font-size: 16px; font-weight: 500; color: {TEXTO}; }}
+#CartoesGrandark #ParcelaTag {{ background: #2d303d; color: #c5bbf1; border: none; font-size: 13px; font-weight: 400; }}
+#CartoesGrandark #CampoRotulo {{ font-size: 14px; font-weight: 400; color: #9fa3b5; }}
+#CartoesGrandark #ConfirmaTexto {{ font-size: 15px; font-weight: 400; }}
+#CartoesGrandark #FormPagamento QLineEdit, #CartoesGrandark #FormPagamento QComboBox, #CartoesGrandark #FormPagamento QDateEdit {{
+    background: #131719; border: 1px solid transparent; border-radius: 10px; min-height: 38px; font-size: 15px; font-weight: 400;
+}}
+#CartoesGrandark #FormPagamento QLineEdit:focus, #CartoesGrandark #FormPagamento QComboBox:focus, #CartoesGrandark #FormPagamento QDateEdit:focus {{ border-color: {LIMAO}; }}
+#CartoesGrandark #FormPagamento QLineEdit[erro="true"] {{ border-color: {VERMELHO}; }}
+#CartoesGrandark QPushButton#BotaoPrimario, #CartoesGrandark QPushButton#BotaoSecundario, #CartoesGrandark QPushButton#BotaoPerigo {{
+    font-size: 14px; font-weight: 500; padding: 0 16px; min-height: 34px; border-radius: 17px;
+}}
+#CartoesGrandark QPushButton#BotaoSecundario {{ background: #2d303d; border: 1px solid transparent; }}
+#CartoesGrandark QPushButton#BotaoPrimario:focus, #CartoesGrandark QPushButton#BotaoSecundario:focus, #CartoesGrandark QPushButton#BotaoPerigo:focus {{ border: 1px solid {MENTA}; }}
+#CartoesGrandark QPushButton#BotaoLink {{ font-size: 14px; font-weight: 500; color: {TEXTO}; background: transparent; border: 1px solid transparent; border-radius: 9px; padding: 0 8px; min-height: 28px; }}
+#CartoesGrandark QPushButton#BotaoLink:hover {{ color: {LIMAO}; }}
+#CartoesGrandark QPushButton#BotaoLink:focus {{ border-color: {LIMAO}; }}
 """

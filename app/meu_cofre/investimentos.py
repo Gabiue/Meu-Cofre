@@ -234,6 +234,14 @@ class _Mercado:
         return self._ipca[(ano, mes)]
 
 
+def simular(conn: sqlite3.Connection, hoje: date, alvo: date, centavos: int, indexador: str, taxa: float) -> int | None:
+    """Quanto `centavos` aplicados hoje valem em `alvo`, bruto, com as taxas já salvas. None se falta a série."""
+    mercado = _Mercado(conn, hoje, hoje, alvo)
+    if indexador != "pre" and not mercado.serie(indexador):
+        return None
+    return round(centavos * mercado.curva(indexador, taxa).fator(hoje, alvo)[0])
+
+
 # --- Ativos no banco -------------------------------------------------------------------------------
 
 

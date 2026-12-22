@@ -805,3 +805,14 @@ def test_por_mes_traz_patrimonio_e_aportes_ate_hoje(conn):
     assert [m.aportes for m in meses] == [100_000, 0, 0, 0, 0, 0, 0, -20_000, 50_000]
     assert meses[-1].patrimonio == inv.patrimonio(conn, HOJE)["total"] and meses[-2].patrimonio == 80_000
     assert len(inv.por_mes(conn, HOJE, meses=6)) == 6
+
+
+def test_simular_rende_pelas_taxas_salvas(conn):
+    hoje, alvo = date(2026, 12, 22), date(2027, 12, 22)
+    assert inv.simular(conn, hoje, alvo, 100_000, "cdi", 100.0) is None  # sem a série não há estimativa
+    assert inv.simular(conn, hoje, alvo, 100_000, "pre", 12.5) == pytest.approx(112_500, abs=200)
+    indicadores.gravar(conn, {"cdi": [(date(2026, 12, 21), 0.05)], "ipca": [(date(2026, 11, 1), 0.4)]})
+    cdi = inv.simular(conn, hoje, alvo, 100_000, "cdi", 100.0)
+    assert cdi == pytest.approx(100_000 * 1.0005**252, abs=200)
+    assert inv.simular(conn, hoje, alvo, 100_000, "cdi", 110.0) > cdi
+    assert inv.simular(conn, hoje, alvo, 100_000, "ipca", 6.0) == pytest.approx(100_000 * 1.004**12 * 1.06, abs=300)

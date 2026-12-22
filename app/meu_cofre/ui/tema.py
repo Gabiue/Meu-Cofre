@@ -526,4 +526,47 @@ def _qss_grandark() -> str:
 #CartoesGrandark QPushButton#BotaoLink {{ font-size: 14px; font-weight: 500; color: {TEXTO}; background: transparent; border: 1px solid transparent; border-radius: 9px; padding: 0 8px; min-height: 28px; }}
 #CartoesGrandark QPushButton#BotaoLink:hover {{ color: {LIMAO}; }}
 #CartoesGrandark QPushButton#BotaoLink:focus {{ border-color: {LIMAO}; }}
+
+#MetasGrandark #TituloCiclos {{ font-size: 27px; font-weight: 500; }}
+#MetasGrandark #TotalGuardado {{ font-size: 15px; font-weight: 500; color: {MENTA}; }}
+#MetasGrandark #MetaGrandark {{ background: transparent; border: none; }}
+#MetasGrandark #MetaHeroi {{ background: #232633; border: none; border-radius: 19px; }}
+#MetasGrandark #MetaNome {{ font-size: 17px; font-weight: 500; color: #daebe3; }}
+#MetasGrandark #MetaDescricao {{ font-size: 13px; color: #9fa3b5; }}
+#MetasGrandark #MetaRotulo {{ font-size: 15px; color: #bcbdd0; }}
+#MetasGrandark #MetaValor {{ font-size: 44px; font-weight: 500; color: {TEXTO}; }}
+#MetasGrandark #MetaValor[longo="true"] {{ font-size: 34px; }}
+#MetasGrandark #MetaLinha {{ font-size: 14px; }}
+#MetasGrandark #MetaLinha[principal="true"] {{ font-size: 15px; }}
+#MetasGrandark #Cartao, #MetasGrandark #FormMeta {{ background: #1c1e25; border: none; border-radius: 19px; }}
+#MetasGrandark #Cartao #FormMeta {{ background: transparent; border-radius: 0; }}
+#MetasGrandark #CartaoTitulo, #MetasGrandark #FormMeta #NumeroRotulo {{ font-size: 20px; font-weight: 500; color: {TEXTO}; }}
+#MetasGrandark #CartaoSubtitulo, #MetasGrandark #CampoDica, #MetasGrandark #GrupoNome {{ font-size: 13px; font-weight: 400; color: #9fa3b5; }}
+#MetasGrandark #CampoRotulo {{ font-size: 14px; font-weight: 400; color: #9fa3b5; }}
+#MetasGrandark #ReservaTexto {{ font-size: 16px; font-weight: 500; }}
+#MetasGrandark #ReservaApoio, #MetasGrandark #SimDetalhe {{ font-size: 14px; color: #bcbdd0; }}
+#MetasGrandark #SimBloco {{ border: none; border-top: 1px solid #30323c; border-radius: 0; }}
+#MetasGrandark #SimTitulo {{ font-size: 14px; font-weight: 400; color: #bcbdd0; }}
+#MetasGrandark #SimDestaque {{ font-size: 20px; font-weight: 500; }}
+#MetasGrandark #FormMeta QLineEdit, #MetasGrandark #FormMeta QComboBox, #MetasGrandark #FormMeta QDateEdit {{
+    background: #131719; border: 1px solid transparent; border-radius: 10px; min-height: 38px; font-size: 15px; font-weight: 400;
+}}
+#MetasGrandark #FormMeta QLineEdit:focus, #MetasGrandark #FormMeta QComboBox:focus, #MetasGrandark #FormMeta QDateEdit:focus {{ border-color: {LIMAO}; }}
+#MetasGrandark #FormMeta QLineEdit[erro="true"] {{ border-color: {VERMELHO}; }}
+#MetasGrandark QPushButton#BotaoPrimario, #MetasGrandark QPushButton#BotaoSecundario {{
+    font-size: 14px; font-weight: 500; padding: 0 16px; min-height: 34px; border-radius: 17px;
+}}
+#MetasGrandark QPushButton#BotaoSecundario, #MetasGrandark QPushButton#BotaoPrimario[discreto="true"] {{ background: #2d303d; color: {TEXTO}; border: 1px solid transparent; }}
+#MetasGrandark QPushButton#BotaoSecundario:hover, #MetasGrandark QPushButton#BotaoPrimario[discreto="true"]:hover {{ background: #383c4b; }}
+#MetasGrandark QPushButton#BotaoSecundario:disabled {{ color: #7d8193; }}
+#MetasGrandark QPushButton#BotaoPrimario:focus, #MetasGrandark QPushButton#BotaoSecundario:focus {{ border: 1px solid {MENTA}; }}
+#MetasGrandark #BotaoMenu:focus {{ border: 1px solid {MENTA}; }}
+#MetasGrandark QPushButton#NovaMeta, #MetasGrandark QPushButton#BotaoLink {{
+    font-size: 14px; font-weight: 500; color: {TEXTO}; background: transparent; border: 1px solid transparent; border-radius: 9px; padding: 0 8px; min-height: 28px;
+}}
+#MetasGrandark QPushButton#BotaoLink {{ color: #9fa3b5; }}
+#MetasGrandark QPushButton#NovaMeta:hover, #MetasGrandark QPushButton#BotaoLink:hover {{ color: {LIMAO}; }}
+#MetasGrandark QPushButton#NovaMeta[principal="true"] {{ background: {LIMAO}; color: {BOTAO_TEXTO}; border-radius: 17px; min-height: 34px; padding: 0 16px; }}
+#MetasGrandark QPushButton#NovaMeta[principal="true"]:hover {{ background: {BOTAO_HOVER}; }}
+#MetasGrandark QPushButton#NovaMeta:focus, #MetasGrandark QPushButton#BotaoLink:focus {{ border-color: {LIMAO}; }}
 """

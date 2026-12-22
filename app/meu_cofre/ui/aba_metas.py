@@ -6,6 +6,9 @@ estreita), a lista de metas em ordem de prioridade e o detalhe da escolhida: ane
 até quando, se cabe na sobra, o ritmo real dos últimos meses, Guardar e Retirar, o menu "⋯" (Editar, subir/descer,
 Concluir, Arquivar) e a evolução mês a mês contra a linha ideal. Por último, o simulador "Comprar agora ou parcelar?".
 Guardar e retirar abrem um formulário na própria meta. `alterado(mensagem)` avisa a janela principal.
+
+No tema Grandark a meta escolhida abre a tela (`MetaGrandark`, com a `Crista` no lugar do gráfico) e a lista fica ao lado
+da sobra do mês e do simulador. Os dados e as ações são os mesmos.
 """
 
 import sqlite3
@@ -31,7 +34,7 @@ from PySide6.QtWidgets import (
 
 from meu_cofre import cadastros, metas
 from meu_cofre.lancamentos import formatar_brl, para_centavos
-from meu_cofre.metas import Meta
+from meu_cofre.metas import Meta, Plano
 from meu_cofre.ui import logos, tema
 from meu_cofre.ui.componentes import (
     BlocoResposta,
@@ -48,6 +51,8 @@ from meu_cofre.ui.componentes import (
     RotuloElidido,
     _repolir,
 )
+from meu_cofre.ui.ciclos import APOIO, LILAS
+from meu_cofre.ui.crista import Crista, LinhaMeta, SobraMetas, icone_da_meta
 from meu_cofre.ui.dialogo_meta import (
     foto_arredondada,
     DialogoMeta,
@@ -58,10 +63,12 @@ from meu_cofre.ui.dialogo_meta import (
     reais,
     texto_atrasos,
 )
-from meu_cofre.ui.graficos import MESES_CURTOS, EstadoVazio
+from meu_cofre.ui.graficos import MESES, MESES_CURTOS, EstadoVazio
+from meu_cofre.ui.grandark import margem_lateral
 
 LARGURA_MINIMA_NUMERO = 220  # cada número num bloco próprio: abaixo disso, 2 × 2
 LARGURA_MINIMA_BLOCO = 300
+LARGURA_TEXTOS = 440  # Grandark: a coluna de textos ao lado da crista
 LARGURA_LADO_A_LADO = 1100  # abaixo disso, o detalhe da meta desce pra baixo da lista
 PARCELAS_PADRAO = 10
 
@@ -396,6 +403,17 @@ class CartaoMeta(QFrame):
         self.meta = m
         self.id_meta = m.id
         self._tipo_form: str | None = None
+        self.form = FormMovimento()
+        self.form.setVisible(False)
+        self.form.cancelado.connect(self.fechar_form)
+        self.form.confirmado.connect(self._confirmado)
+        self._montar_menu(posicao, total, m.estado != "ativa")
+        self._acoes = self._montar_acoes(m, m.estado != "ativa", m.viabilidade)
+        self._montar(m, hoje, sobra, evolucao, ritmo, foto)
+
+    def _montar(
+        self, m: Meta, hoje: date, sobra: int, evolucao: list[tuple[date, int]] | None, ritmo: int | None, foto: Path | None
+    ) -> None:
         self.setObjectName("MetaCard")
         encerrada = m.estado != "ativa"
         v = m.viabilidade
@@ -418,7 +436,7 @@ class CartaoMeta(QFrame):
         linha_nome.addWidget(self.pilula_reserva)
         linha_nome.addStretch(1)
         linha_nome.addWidget(self.pilula)
-        linha_nome.addWidget(self._montar_menu(posicao, total, encerrada))
+        linha_nome.addWidget(self.botao_menu)
         self.descricao = RotuloElidido(m.descricao, "MetaInfo")
         self.descricao.setVisible(bool(m.descricao))
         cabeca = QVBoxLayout()
@@ -480,13 +498,6 @@ class CartaoMeta(QFrame):
             self.detalhe.setText(explicacao_viabilidade(v, sobra))
         self.detalhe.setVisible(bool(self.detalhe.text()))
 
-        self.form = FormMovimento()
-        self.form.setVisible(False)
-        self.form.cancelado.connect(self.fechar_form)
-        self.form.confirmado.connect(self._confirmado)
-
-        self._acoes = self._montar_acoes(m, encerrada, v)
-
         p = 2 * tema.ESPACO
         coluna = QVBoxLayout(self)
         coluna.setContentsMargins(p, p, p, p)
@@ -503,7 +514,7 @@ class CartaoMeta(QFrame):
 
     def _montar_menu(self, posicao: int, total: int, encerrada: bool) -> BotaoMenu:
         """Editar, prioridade, Concluir e Arquivar num menu "⋯": à vista ficam só Guardar e Retirar."""
-        self.botao_menu = BotaoMenu(f"Ações de {self.meta.nome}", "Editar, mudar a prioridade, concluir ou arquivar")
+        self.botao_menu = BotaoMenu(f"Ações de {self.meta.nome}", "Editar, mudar a prioridade, concluir ou arquivar", self)
         self.botao_editar = self.botao_menu.acao("Editar", lambda: self.editar.emit(self.id_meta))
         self.botao_sobe = self.botao_menu.acao("Mais prioridade", lambda: self.mover.emit(self.id_meta, -1))
         self.botao_sobe.setEnabled(posicao > 0)
@@ -554,9 +565,7 @@ class CartaoMeta(QFrame):
         """`tipo`: "guardar" ou "retirar"."""
         self._tipo_form = tipo
         if tipo == "guardar":
-            v = self.meta.viabilidade
-            sugerido = v.necessario if v is not None and v.necessario else None
-            self.form.preparar(f"Guardar em {self.meta.nome}", "Tirar de", "Guardar", sugerido, hoje, contas)
+            self.form.preparar(f"Guardar em {self.meta.nome}", "Tirar de", "Guardar", self._sugerido(), hoje, contas)
         else:
             self.form.preparar(
                 f"Retirar de {self.meta.nome} · {formatar_brl(self.meta.guardado)} guardados", "Devolver pra", "Retirar", None, hoje, contas
@@ -564,6 +573,10 @@ class CartaoMeta(QFrame):
         self.form.setVisible(True)
         self.form.valor.setFocus()
         self.form.valor.selectAll()
+
+    def _sugerido(self) -> int | None:
+        v = self.meta.viabilidade
+        return v.necessario if v is not None and v.necessario else None
 
     def fechar_form(self) -> None:
         self._tipo_form = None
@@ -575,6 +588,171 @@ class CartaoMeta(QFrame):
 
     def _confirmado(self, centavos: int, conta_id: int, data: date) -> None:
         self.movimento.emit(self.id_meta, self._tipo_form, centavos, conta_id, data)
+
+
+class MetaGrandark(CartaoMeta):
+    """A meta escolhida no tema Grandark: quanto falta, a parte deste mês e a crista de espinhos até o alvo."""
+
+    def __init__(self, *args, plano: Plano | None = None, anterior: int | None = None, sobra_conhecida: bool = True, **kwargs):
+        self._plano, self._anterior, self._sobra_conhecida = plano, anterior, sobra_conhecida
+        super().__init__(*args, **kwargs)
+
+    def _montar(self, m, hoje, sobra, evolucao, ritmo, foto) -> None:
+        self.setObjectName("MetaGrandark")
+        self.foto = QLabel()
+        self.foto.setPixmap(
+            foto_arredondada(QPixmap(str(foto)), 44, 10) if foto else logos.pixmap_de_contorno(icone_da_meta(m), LILAS, 22)
+        )
+        self.nome = RotuloElidido(m.nome, "MetaNome")
+        self.descricao = RotuloElidido(m.descricao, "MetaDescricao")
+        self.descricao.setVisible(bool(m.descricao))
+        nomes = QVBoxLayout()
+        nomes.setSpacing(0)
+        nomes.addWidget(self.nome)
+        nomes.addWidget(self.descricao)
+        cabeca = QHBoxLayout()
+        cabeca.setSpacing(10)
+        cabeca.addWidget(self.foto)
+        cabeca.addLayout(nomes, 1)
+
+        rotulo, valor, linhas = textos_da_meta(m, self._plano, ritmo, hoje)
+        v = m.viabilidade
+        if v is not None and self._sobra_conhecida and v.situacao == "parcial":
+            linhas.append((f"Sua sobra só cobre {reais(v.alocado)} por mês desta meta", tema.LIMAO))
+        elif v is not None and self._sobra_conhecida and v.situacao == "nao_cabe":
+            linhas.append(("Sua sobra não cobre esta meta agora", tema.VERMELHO))
+        self.valor = _rotulo(valor, "MetaValor")
+        self.valor.setProperty("longo", len(valor) > 14)
+        self.linhas = []
+        textos = QVBoxLayout()
+        textos.setSpacing(3)
+        textos.addLayout(cabeca)
+        textos.addSpacing(8)
+        textos.addWidget(_rotulo(rotulo, "MetaRotulo"))
+        textos.addWidget(self.valor)
+        for i, (texto, cor) in enumerate(linhas):
+            linha = _rotulo(texto, "MetaLinha")
+            linha.setProperty("principal", i == 0)
+            linha.setStyleSheet(f"color: {cor}")
+            linha.setWordWrap(True)
+            if v is not None and i == len(linhas) - 1 and v.situacao in ("parcial", "nao_cabe"):
+                linha.setToolTip(explicacao_viabilidade(v, sobra))
+            self.linhas.append(linha)
+            textos.addWidget(linha)
+        textos.addStretch(1)
+        textos.addSpacing(8)
+
+        # com o formulário aberto os botões somem, mas o lugar deles fica
+        self.acoes = QWidget()
+        politica = self.acoes.sizePolicy()
+        politica.setRetainSizeWhenHidden(True)
+        self.acoes.setSizePolicy(politica)
+        self.acoes.setLayout(self._acoes)
+        self._acoes.setContentsMargins(0, 0, 0, 0)
+        self._acoes.setSpacing(10)
+        self._acoes.insertWidget(0, self.botao_concluir)
+        if m.estado == "ativa":
+            self._acoes.insertWidget(self._acoes.count() - 1, self.botao_menu)
+        else:
+            self._acoes.insertWidget(1, self.botao_retirar)
+            self._acoes.insertWidget(2, self.botao_reativar)
+        self.botao_concluir.setText("Concluir meta")
+        if m.estado == "ativa" and m.restante == 0:
+            self.botao_guardar.setText("Guardar mais")
+        self.botao_reativar.setObjectName("BotaoSecundario")
+        for botao in (self.botao_guardar, self.botao_retirar, self.botao_concluir, self.botao_reativar, self.botao_menu):
+            botao.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        textos.addWidget(self.acoes)
+        self._textos = QWidget()
+        self._textos.setLayout(textos)
+
+        self.crista = Crista(evolucao, m.valor_alvo_centavos, self._plano, m.guardado, self._anterior)
+        agora = self.crista.texto_do_espinho(self.crista.agora)
+        self.crista.setAccessibleName(f"Caminho até a meta de {formatar_brl(m.valor_alvo_centavos)}. {agora}")
+        heroi = QFrame()
+        heroi.setObjectName("MetaHeroi")
+        self._heroi = QBoxLayout(QBoxLayout.Direction.LeftToRight, heroi)
+        self._heroi.setContentsMargins(0, 0, 0, 0)
+        self._heroi.setSpacing(0)
+        self._heroi.addWidget(self._textos)
+        self._heroi.addWidget(self.crista, 1)
+        coluna = QVBoxLayout(self)
+        coluna.setContentsMargins(0, 0, 0, 0)
+        coluna.setSpacing(20)
+        coluna.addWidget(heroi)
+        coluna.addWidget(self.form)
+        self.form.layout().setContentsMargins(26, 18, 26, 18)
+
+    def dispor(self, estreita: bool) -> None:
+        self._heroi.setDirection(QBoxLayout.Direction.TopToBottom if estreita else QBoxLayout.Direction.LeftToRight)
+        self._textos.setMinimumWidth(0 if estreita else LARGURA_TEXTOS)
+        self._textos.setMaximumWidth(16777215 if estreita else LARGURA_TEXTOS)
+        self._textos.layout().setContentsMargins(24 if estreita else 29, 24, 24 if estreita else 0, 0 if estreita else 34)
+        self.crista.setMinimumHeight(256 if estreita else 336)
+        self.crista.setMaximumHeight(256 if estreita else 16777215)
+
+    def _sugerido(self) -> int | None:
+        return self._plano.falta_no_mes or None
+
+    def abrir_form(self, tipo: str, hoje: date, contas: list[tuple[int, str]]) -> None:
+        super().abrir_form(tipo, hoje, contas)
+        self.acoes.setVisible(False)
+
+    def fechar_form(self) -> None:
+        tipo = self._tipo_form
+        super().fechar_form()
+        self.acoes.setVisible(True)
+        (self.botao_retirar if tipo == "retirar" else self.botao_guardar).setFocus()
+
+
+def _mes_por_extenso(d: date) -> str:
+    return f"{MESES[d.month - 1]} de {d.year}"
+
+
+def textos_da_meta(m: Meta, plano: Plano | None, ritmo: int | None, hoje: date) -> tuple[str, str, list[tuple[str, str]]]:
+    """Grandark: (rótulo, valor em destaque, [(linha, cor)]) da meta escolhida."""
+    guardado = f"Guardado {formatar_brl(m.guardado)} de {formatar_brl(m.valor_alvo_centavos)}"
+    if m.estado != "ativa":
+        return "Guardado", formatar_brl(m.guardado), [
+            (texto_do_plano(m, hoje).capitalize(), APOIO), (f"A meta era juntar {formatar_brl(m.valor_alvo_centavos)}", APOIO)]
+    if m.restante == 0:
+        return "Você juntou", formatar_brl(m.guardado), [
+            ("Valor atingido", tema.MENTA), (f"A meta era juntar {formatar_brl(m.valor_alvo_centavos)}. Já dá para concluir", APOIO)]
+    mes, falta = MESES[hoje.month - 1], reais(plano.falta_no_mes)
+    depois = f"{reais(plano.por_mes)} por mês"
+    if m.modo != "prazo":
+        ate = f"{depois}, pronta em {_mes_por_extenso(plano.fim)}"
+    elif metas.meses_de_diferenca(hoje, plano.fim) == 1:
+        ate = f"{reais(plano.por_mes)} em {_mes_por_extenso(plano.fim)}"
+    else:
+        ate = f"{depois} até {_mes_por_extenso(plano.fim)}"
+    if m.modo == "prazo" and (m.prazo.year, m.prazo.month) < (hoje.year, hoje.month):
+        linhas = [(f"O prazo venceu em {_mes_por_extenso(m.prazo)}", tema.VERMELHO), ("Complete o valor ou escolha outro prazo em Editar", APOIO)]
+    elif plano.falta_no_mes and not plano.por_mes:
+        linhas = [(f"Guarde {falta} em {mes} para completar a meta", tema.LIMAO), ("É o último mês do plano", APOIO)]
+    elif plano.falta_no_mes:
+        linhas = [(f"Guarde {falta} em {mes} para seguir no plano", tema.LIMAO), (f"Depois, {ate}", APOIO)]
+    else:
+        linhas = [(f"A parte de {mes} já está guardada", tema.MENTA), (f"Agora, {ate}", APOIO)]
+    if ritmo is not None and ritmo > 0:
+        guardado += f", em média {reais(ritmo)} por mês"
+    return "Faltam", formatar_brl(m.restante), [*linhas, (guardado, APOIO)]
+
+
+def textos_da_linha(m: Meta, plano: Plano | None, hoje: date) -> tuple[str, str]:
+    """Grandark: (valor, detalhe) da meta na lista."""
+    if m.estado == "concluida":
+        return "Concluída", f"em {m.concluida_em:%d/%m/%Y}"
+    if m.estado == "arquivada":
+        return "Arquivada", f"{reais(m.guardado)} guardados"
+    if m.restante == 0:
+        return "Pronta", "Valor atingido"
+    if m.modo != "prazo":
+        detalhe = f"Pronta em {mes_ano(plano.fim)}"
+    else:
+        vencida = (m.prazo.year, m.prazo.month) < (hoje.year, hoje.month)
+        detalhe = f"{'Venceu em' if vencida else 'Até'} {mes_ano(m.prazo)}"
+    return formatar_brl(m.restante), detalhe
 
 
 # --- Comprar agora ou parcelar? --------------------------------------------------------------------
@@ -632,13 +810,9 @@ class Simulador(Cartao):
 
         entrada = QFrame()
         entrada.setObjectName("FormMeta")
-        grade = QGridLayout(entrada)
-        p = 2 * tema.ESPACO
-        grade.setContentsMargins(p, p, p, p)
+        self._grade = grade = QGridLayout(entrada)
         grade.setHorizontalSpacing(2 * tema.ESPACO)
         grade.setVerticalSpacing(4)
-        for c in range(3):
-            grade.setColumnStretch(c, 1)
         self.valor = QLineEdit()
         self.valor.setObjectName("CampoValor")
         self.valor.setPlaceholderText("0,00")
@@ -649,15 +823,16 @@ class Simulador(Cartao):
         self.acrescimo = QLineEdit()
         self.acrescimo.setPlaceholderText("0,00")
         self.acrescimo.setToolTip("Quanto o parcelado custa a mais no total (juros, taxas). Deixe vazio se não tem.")
-        for coluna, (texto, campo) in enumerate(
-            (("Valor da compra (R$)", self.valor), ("Parcelas", self.parcelas), ("Acréscimo do parcelado (R$)", self.acrescimo))
-        ):
-            grade.addWidget(_rotulo(texto, "CampoRotulo"), 0, coluna)
-            grade.addWidget(campo, 1, coluna)
+        self._campos = [
+            (_rotulo("Valor da compra (R$)", "CampoRotulo"), self.valor),
+            (_rotulo("Parcelas", "CampoRotulo"), self.parcelas),
+            (_rotulo("Acréscimo do parcelado (R$)", "CampoRotulo"), self.acrescimo),
+        ]
+        for rotulo, campo in self._campos:
+            rotulo.setBuddy(campo)
         self.erro = _rotulo("", "CampoErro")
         self.erro.setWordWrap(True)
         self.erro.setVisible(False)
-        grade.addWidget(self.erro, 2, 0, 1, 3)
         self.corpo.addWidget(entrada)
 
         self.dica = _rotulo("Digite o valor da compra pra comparar.", "CartaoSubtitulo")
@@ -677,10 +852,24 @@ class Simulador(Cartao):
         self.nota.setWordWrap(True)
         self.corpo.addWidget(self.nota)
 
+        self.dispor_campos(False)
         self.valor.textChanged.connect(lambda _t: self.simular())
         self.acrescimo.textChanged.connect(lambda _t: self.simular())
         self.parcelas.currentIndexChanged.connect(lambda _i: self.simular())
         self.simular()
+
+    def dispor_campos(self, grandark: bool) -> None:
+        """Os três campos lado a lado; no Grandark, que tem menos largura, o acréscimo desce."""
+        p = 0 if grandark else 2 * tema.ESPACO
+        self._grade.setContentsMargins(p, p, p, p)
+        for coluna, (rotulo, campo) in enumerate(self._campos):
+            linha, col, largura = (2, 0, 2) if grandark and coluna == 2 else (0, coluna, 1)
+            self._grade.addWidget(rotulo, linha, col, 1, largura)
+            self._grade.addWidget(campo, linha + 1, col, 1, largura)
+            self._grade.setColumnStretch(coluna, 0 if grandark and coluna == 2 else 1)
+        for bloco in (self.a_vista, self.parcelado):
+            bloco.coluna.setContentsMargins(*((0, 14, 0, 14) if grandark else [2 * tema.ESPACO] * 4))
+        self._grade.addWidget(self.erro, 4, 0, 1, 2 if grandark else 3)
 
     def _centavos(self, campo: QLineEdit, rotulo: str) -> int | None:
         """Centavos do campo (vazio = 0); None e mensagem de erro se não é número."""
@@ -778,6 +967,8 @@ class AbaMetas(QScrollArea):
         self._selecionada: int | None = None
         self._detalhe: CartaoMeta | None = None
         self.dialogo: DialogoMeta | None = None
+        self._grandark: bool | None = None
+        self.setObjectName("MetasGrandark")
 
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
@@ -786,9 +977,10 @@ class AbaMetas(QScrollArea):
         conteudo.setObjectName("Conteudo")
         coluna = QVBoxLayout(conteudo)
         m = 3 * tema.ESPACO
-        coluna.setContentsMargins(m, m, m, m)
-        coluna.setSpacing(m)
-        coluna.addWidget(self._montar_resumo())
+        self._coluna = coluna
+        self._montar_grandark(coluna)
+        self._resumo = self._montar_resumo()
+        coluna.addWidget(self._resumo)
         self._cartao_reserva = self._montar_reserva()
         coluna.addWidget(self._cartao_reserva)
         self._corpo = QBoxLayout(QBoxLayout.Direction.LeftToRight)
@@ -796,6 +988,7 @@ class AbaMetas(QScrollArea):
         self._corpo.addWidget(self._montar_lista(), 2, Qt.AlignmentFlag.AlignTop)
         self._lado_detalhe = QVBoxLayout()
         self._corpo.addLayout(self._lado_detalhe, 3)
+        self._corpo.addWidget(self._lateral, 0, Qt.AlignmentFlag.AlignTop)
         coluna.addLayout(self._corpo)
         self.simulador = Simulador(conn, hoje)
         self.simulador.criar_meta.connect(self._criar_do_simulador)
@@ -805,6 +998,25 @@ class AbaMetas(QScrollArea):
         self.recarregar()
 
     # --- Montagem --------------------------------------------------------------------
+    def _montar_grandark(self, coluna: QVBoxLayout) -> None:
+        """As peças do tema Grandark: título com o total guardado, a meta escolhida e a coluna da sobra."""
+        self._titulo = QWidget()
+        linha = QHBoxLayout(self._titulo)
+        linha.setContentsMargins(0, 0, 0, 0)
+        self.total_guardado = _rotulo("", "TotalGuardado")
+        linha.addWidget(_rotulo("Metas", "TituloCiclos"))
+        linha.addStretch(1)
+        linha.addWidget(self.total_guardado)
+        coluna.addWidget(self._titulo)
+        self._topo = QVBoxLayout()
+        coluna.addLayout(self._topo)
+        self.sobra = SobraMetas()
+        self._lateral = QWidget()
+        self._lado = QVBoxLayout(self._lateral)
+        self._lado.setContentsMargins(0, 0, 0, 0)
+        self._lado.setSpacing(20)
+        self._lado.addWidget(self.sobra)
+
     def _montar_resumo(self) -> BlocoResposta:
         self._guardado = NumeroDestaque("Guardado", "", "")
         self._sobra_media = NumeroDestaque("Sobra média por mês", "", "")
@@ -827,6 +1039,7 @@ class AbaMetas(QScrollArea):
         textos.addWidget(self.reserva_apoio)
         linha.addLayout(textos, 1)
         self.botao_reserva = BotaoPrimario("Criar meta")
+        self.botao_reserva.setProperty("discreto", True)  # Grandark: o botão limão é o da meta escolhida
         self.botao_reserva.clicked.connect(self._criar_reserva)
         linha.addWidget(self.botao_reserva, 0, Qt.AlignmentFlag.AlignVCenter)
         cartao.corpo.addLayout(linha)
@@ -853,13 +1066,76 @@ class AbaMetas(QScrollArea):
         self.botao_encerradas.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.botao_encerradas.clicked.connect(lambda: self.mostrar_encerradas(not self._mostrar_encerradas))
         self._cartao_lista.corpo.addWidget(self.botao_encerradas, 0, Qt.AlignmentFlag.AlignLeft)
+        self._rodape = QHBoxLayout()
+        self._cartao_lista.corpo.addLayout(self._rodape)
         return self._cartao_lista
+
+    # --- Grandark ---------------------------------------------------------------------
+    def _aplicar_tema(self) -> None:
+        """Os mesmos cartões servem aos dois arranjos: ao trocar de tema, mudam de lugar."""
+        ativo = tema.modo_atual == "grandark"
+        if ativo == self._grandark:
+            return
+        self._grandark = ativo
+        self._titulo.setVisible(ativo)
+        self._lateral.setVisible(ativo)
+        self._resumo.setVisible(not ativo)
+        for cartao, icone in ((self._cartao_lista, "target"), (self._cartao_reserva, "pig-money"), (self.simulador, "shopping-bag")):
+            self._vestir(cartao, icone)
+        if ativo:
+            self._lado.addWidget(self._cartao_reserva)
+            self._lado.addWidget(self.simulador)
+            self._rodape.addWidget(self.botao_nova)
+            self._rodape.addWidget(self.botao_encerradas)
+            self._rodape.addStretch(1)
+        else:
+            self._coluna.insertWidget(self._coluna.indexOf(self._resumo) + 1, self._cartao_reserva)
+            self._coluna.insertWidget(self._coluna.indexOf(self._corpo) + 1, self.simulador)
+            self._cartao_lista.corpo.insertWidget(1, self.botao_nova)
+            self._cartao_lista.corpo.addWidget(self.botao_encerradas, 0, Qt.AlignmentFlag.AlignLeft)
+            while self._rodape.count():
+                self._rodape.takeAt(0)
+        foco = Qt.FocusPolicy.StrongFocus if ativo else Qt.FocusPolicy.NoFocus
+        for botao in (self.botao_encerradas, self.simulador.botao_criar):
+            botao.setFocusPolicy(foco)
+        self.simulador.dispor_campos(ativo)
+        self._dispor(self.viewport().width())
+
+    def _vestir(self, cartao: Cartao, icone: str) -> None:
+        """Margens e ícone do cabeçalho do tema em uso."""
+        p, cabecalho = tema.PADDING_CARTAO, cartao.layout().itemAt(0).layout()
+        cartao.layout().setContentsMargins(*((26, 18, 26, 14) if self._grandark else (p, p, p, p)))
+        cartao.layout().setSpacing(7 if self._grandark else 2 * tema.ESPACO)
+        if self._grandark:
+            simbolo = QLabel()
+            simbolo.setPixmap(logos.pixmap_de_contorno(logos.interface(icone), LILAS, 22))
+            cabecalho.insertWidget(0, simbolo)
+        elif cabecalho.count() > 1:
+            simbolo = cabecalho.takeAt(0).widget()
+            simbolo.hide()
+            simbolo.deleteLater()
+
+    def _dispor(self, largura: int) -> None:
+        m, estreita = 3 * tema.ESPACO, largura < LARGURA_LADO_A_LADO
+        self._corpo.setDirection(QBoxLayout.Direction.TopToBottom if estreita else QBoxLayout.Direction.LeftToRight)
+        margem = margem_lateral(largura)
+        self._coluna.setContentsMargins(*((margem, 25, margem, 40) if self._grandark else (m, m, m, m)))
+        for layout in (self._coluna, self._corpo):
+            layout.setSpacing(20 if self._grandark else m)
+        for i, peso in enumerate((0 if estreita else 13, 0, 0 if estreita else 8) if self._grandark else (2, 3, 0)):
+            self._corpo.setStretch(i, peso)
+        if isinstance(self._detalhe, MetaGrandark):
+            self._detalhe.dispor(estreita)
+
+    def _plano_da(self, m: Meta, hoje: date) -> Plano | None:
+        return metas.plano(m, metas.evolucao(self.conn, m.id, hoje), hoje) if m.estado == "ativa" else None
 
     # --- Dados ------------------------------------------------------------------------
     def recarregar(self) -> None:
         hoje = self._hoje()
+        self._aplicar_tema()
         r = metas.resumo(self.conn, hoje)
-        self._sobra = r.sobra
+        self._sobra, self._sobra_conhecida = r.sobra, r.meses_usados > 0
         lista = metas.listar(self.conn, hoje, incluir_arquivadas=True)
         ativas = [m for m in lista if m.estado == "ativa"]
         encerradas = [m for m in lista if m.estado != "ativa"]
@@ -879,6 +1155,8 @@ class AbaMetas(QScrollArea):
                 self._lista.addWidget(self._montar_item(m, hoje))
         self._mostrar_detalhe(hoje, ativas, visiveis)
         self._vazio.setVisible(not lista)
+        self.botao_nova.setProperty("principal", not lista)  # Grandark: sem metas, criar é a ação da tela
+        _repolir(self.botao_nova)
         self.botao_encerradas.setVisible(bool(encerradas))
         self.botao_encerradas.setText(
             "Esconder concluídas e arquivadas" if self._mostrar_encerradas else f"Mostrar concluídas e arquivadas ({len(encerradas)})"
@@ -897,6 +1175,8 @@ class AbaMetas(QScrollArea):
             formatar_brl(r.comprometido), "por mês · nenhuma meta ativa" if not n_ativas else f"por mês · {n_ativas} {'meta ativa' if n_ativas == 1 else 'metas ativas'}"
         )
         self._livre.definir(formatar_brl(r.livre), "por mês, depois das metas")
+        self.sobra.definir(r)
+        self.total_guardado.setText(f"{formatar_brl(r.guardado)} guardados")
 
     def _carregar_reserva(self, hoje: date) -> None:
         alvo, gasto, meses = metas.reserva_sugerida(self.conn, hoje)
@@ -917,14 +1197,28 @@ class AbaMetas(QScrollArea):
                 widget.setParent(None)
                 widget.deleteLater()
 
-    def _montar_item(self, m: Meta, hoje: date) -> ItemMeta:
-        item = ItemMeta(m, hoje, m.id == self._selecionada, metas.caminho_imagem(self.conn, m))
+    def _montar_item(self, m: Meta, hoje: date) -> ItemMeta | LinhaMeta:
+        foto = metas.caminho_imagem(self.conn, m)
+        if self._grandark:
+            linha = LinhaMeta(m, *textos_da_linha(m, self._plano_da(m, hoje), hoje), m.id == self._selecionada, foto)
+            linha.clicked.connect(lambda: self._escolher_na_lista(m.id))
+            return linha
+        item = ItemMeta(m, hoje, m.id == self._selecionada, foto)
         item.clicado.connect(self.selecionar)
         return item
 
+    def _escolher_na_lista(self, meta_id: int) -> None:
+        """A lista é refeita: o foco do teclado passa para a linha nova."""
+        self.selecionar(meta_id)
+        linha = next(i for i in self.itens() if i.id_meta == meta_id)
+        linha.show()  # o layout só a mostraria depois, e o foco se perderia
+        linha.setFocus()
+
     def _mostrar_detalhe(self, hoje: date, ativas: list[Meta], visiveis: list[Meta]) -> None:
         """Refaz o painel da meta escolhida (só um existe por vez: o formulário aberto fecha ao trocar de meta)."""
+        antes = self._detalhe.meta if self._detalhe is not None else None
         if self._detalhe is not None:
+            self._detalhe.hide()
             self._detalhe.setParent(None)
             self._detalhe.deleteLater()
             self._detalhe = None
@@ -932,20 +1226,32 @@ class AbaMetas(QScrollArea):
         if m is None:
             return
         posicao = next((i for i, x in enumerate(ativas) if x.id == m.id), 0)
-        self._detalhe = self._montar_cartao(m, hoje, posicao, len(ativas))
-        self._lado_detalhe.addWidget(self._detalhe, 0, Qt.AlignmentFlag.AlignTop)
+        anterior = antes.guardado if antes is not None and antes.id == m.id else None
+        self._detalhe = self._montar_cartao(m, hoje, posicao, len(ativas), anterior)
+        if self._grandark:
+            self._detalhe.dispor(self.viewport().width() < LARGURA_LADO_A_LADO)
+            self._topo.addWidget(self._detalhe)
+        else:
+            self._lado_detalhe.addWidget(self._detalhe, 0, Qt.AlignmentFlag.AlignTop)
 
     def selecionar(self, meta_id: int) -> None:
         if meta_id != self._selecionada:
             self._selecionada = meta_id
             self.recarregar()
 
-    def _montar_cartao(self, m: Meta, hoje: date, posicao: int = 0, total: int = 1) -> CartaoMeta:
-        cartao = CartaoMeta(
-            m, hoje, self._sobra, posicao, total,
-            evolucao=metas.evolucao(self.conn, m.id, hoje), ritmo=metas.ritmo_medio(self.conn, m.id, hoje),
-            foto=metas.caminho_imagem(self.conn, m),
-        )
+    def _montar_cartao(self, m: Meta, hoje: date, posicao: int = 0, total: int = 1, anterior: int | None = None) -> CartaoMeta:
+        evolucao = metas.evolucao(self.conn, m.id, hoje)
+        dados = dict(evolucao=evolucao, ritmo=metas.ritmo_medio(self.conn, m.id, hoje), foto=metas.caminho_imagem(self.conn, m))
+        if self._grandark:
+            if m.concluida_em:  # a crista para no mês em que a meta foi concluída
+                fim = m.concluida_em.replace(day=1)
+                dados["evolucao"] = [e for e in evolucao if e[0] <= fim] or evolucao[-1:]
+            cartao = MetaGrandark(
+                m, hoje, self._sobra, posicao, total, plano=self._plano_da(m, hoje), anterior=anterior,
+                sobra_conhecida=self._sobra_conhecida, **dados,
+            )
+        else:
+            cartao = CartaoMeta(m, hoje, self._sobra, posicao, total, **dados)
         cartao.guardar.connect(lambda i: self.abrir_form(i, "guardar"))
         cartao.retirar.connect(lambda i: self.abrir_form(i, "retirar"))
         cartao.editar.connect(self.editar_meta)
@@ -956,9 +1262,9 @@ class AbaMetas(QScrollArea):
         cartao.movimento.connect(self._movimento)
         return cartao
 
-    def itens(self) -> list[ItemMeta]:
+    def itens(self) -> list[ItemMeta | LinhaMeta]:
         """As metas da lista, na ordem em que aparecem."""
-        return [w for i in range(self._lista.count()) if isinstance(w := self._lista.itemAt(i).widget(), ItemMeta)]
+        return [w for i in range(self._lista.count()) if isinstance(w := self._lista.itemAt(i).widget(), (ItemMeta, LinhaMeta))]
 
     def cartao_da_meta(self, meta_id: int) -> CartaoMeta | None:
         """Escolhe a meta (como clicar nela) e devolve o detalhe dela."""
@@ -996,6 +1302,9 @@ class AbaMetas(QScrollArea):
                 cartao.form.mostrar_erro(str(erro))
             return
         self._avisar(mensagem)
+        if self._grandark and self._detalhe is not None:
+            self._detalhe.show()
+            self._detalhe.botao_guardar.setFocus()
 
     def mover(self, meta_id: int, passo: int) -> None:
         metas.mover_prioridade(self.conn, meta_id, passo)
@@ -1053,8 +1362,5 @@ class AbaMetas(QScrollArea):
         self.nova_meta(valor_centavos=valor_centavos, mensal_centavos=mensal_centavos or None)
 
     def resizeEvent(self, evento) -> None:
-        estreita = evento.size().width() < LARGURA_LADO_A_LADO
-        direcao = QBoxLayout.Direction.TopToBottom if estreita else QBoxLayout.Direction.LeftToRight
-        if self._corpo.direction() != direcao:
-            self._corpo.setDirection(direcao)
+        self._dispor(evento.size().width())
         super().resizeEvent(evento)

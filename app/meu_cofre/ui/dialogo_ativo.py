@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 from meu_cofre import investimentos
 from meu_cofre.lancamentos import somar_meses
 from meu_cofre.ui import tema
+from meu_cofre.ui.ativo_grandark import AtivoGrandark, SeletorTipo
 from meu_cofre.ui.componentes import (
     BotaoPrimario,
     BotaoSecundario,
@@ -37,6 +38,8 @@ from meu_cofre.ui.componentes import (
     Segmentado,
     _repolir,
 )
+from meu_cofre.ui.lancamento_grandark import Interruptor
+from meu_cofre.ui.moldura import _botao
 
 LARGURA = 520
 RENDA_FIXA, TESOURO, ACAO, FII = "Renda fixa", "Tesouro Direto", "Ação", "FII"
@@ -101,16 +104,54 @@ class DialogoAtivo(QDialog):
         self.setObjectName("Dialogo")
         self.setModal(True)
         self.setWindowTitle("Novo investimento" if ativo_id is None else "Editar investimento")
-        self.setMinimumWidth(LARGURA)
-        self.setMaximumWidth(LARGURA)
+        self.visual = AtivoGrandark(self) if tema.modo_atual == "grandark" else None
+        if not self.visual:
+            self.setFixedWidth(LARGURA)
         self._montar()
         self._ligar()
         self._preencher()
+        if self.visual:
+            self.visual.ligar()
         self._ajustado = False
         (self.taxa if self._caixinhas else self.nome).setFocus()
 
     # --- Montagem ------------------------------------------------------------------
+    def _criar_campos(self) -> None:
+        """As peças que os dois desenhos (clássico e Grandark) arrumam cada um do seu jeito."""
+        novo = self.ativo_id is None
+        titulo = "Novo investimento" if novo else ("Taxa das caixinhas" if self._caixinhas else "Editar investimento")
+        self.titulo = _rotulo(titulo, "DialogoTitulo")
+        self.aviso = _rotulo("", "DialogoDetalhe")
+        self.aviso.setWordWrap(True)
+        self._bloco_dados = QWidget()  # o que as caixinhas não editam
+        self._bloco_ticker = QWidget()  # só ações e FIIs
+        self._bloco_taxa = QWidget()  # só renda fixa e Tesouro
+        self._bloco_vencimento = QWidget()
+        self.tipo = (SeletorTipo if self.visual else Segmentado)(self._opcoes_de_tipo())
+        self.ticker = QLineEdit()
+        self.ticker.setPlaceholderText("Ex.: PETR4 ou HGLG11")
+        self.ticker.setMaxLength(8)
+        self.nome = QLineEdit()
+        self.instituicao = QLineEdit()
+        self.instituicao.setPlaceholderText("Ex.: Inter, Nubank, Tesouro Direto")
+        self.indexador = CampoLista()
+        self.rotulo_taxa = _rotulo("", "CampoRotulo")
+        self.taxa = QLineEdit()
+        self.taxa.setObjectName("CampoValor")
+        self.previa = _rotulo("", "CampoInfo")
+        self.tem_vencimento = Interruptor("Tem vencimento") if self.visual else Marcador("Tem data de vencimento")
+        self.vencimento = CampoData()
+        self.erro_ticker, self.erro_nome, self.erro_taxa, self.erro_vencimento = (_rotulo_erro() for _ in range(4))
+        self.botao_cancelar = _botao("Fechar") if self.visual else BotaoSecundario("Cancelar")
+        self.botao_cancelar.setAutoDefault(False)
+        self.botao_cancelar.setToolTip("Cancelar (Esc)")
+        self.botao_salvar = BotaoPrimario("Criar investimento" if novo else "Salvar alterações")
+        self.botao_salvar.setAutoDefault(True)
+        self.botao_salvar.setDefault(True)
+        self.botao_salvar.setToolTip("Salvar (Enter)")
+
     def _montar(self) -> None:
+        self._criar_campos()
         raiz = QVBoxLayout(self)
         raiz.setContentsMargins(0, 0, 0, 0)
         raiz.setSpacing(0)
@@ -122,14 +163,17 @@ class DialogoAtivo(QDialog):
         self._corpo.setObjectName("DialogoCorpo")
         self._rolagem.setWidget(self._corpo)
         raiz.addWidget(self._rolagem, 1)
+        if self.visual:
+            self.visual.montar(raiz)
+            self._bloco_dados.setVisible(not self._caixinhas)
+            self._bloco_vencimento.setVisible(not self._caixinhas)
+            return
 
         m = 3 * tema.ESPACO
         form = QVBoxLayout(self._corpo)
         form.setContentsMargins(m, m, m, tema.ESPACO)
         form.setSpacing(0)
 
-        titulo = "Novo investimento" if self.ativo_id is None else ("Taxa das caixinhas" if self._caixinhas else "Editar investimento")
-        self.titulo = _rotulo(titulo, "DialogoTitulo")
         form.addWidget(self.titulo)
         form.addSpacing(4)
         aviso = (
@@ -137,80 +181,56 @@ class DialogoAtivo(QDialog):
             if self._caixinhas
             else "Renda fixa e Tesouro Direto. O rendimento é estimado pelas taxas do Banco Central, bruto, sem IR."
         )
-        self.aviso = _rotulo(aviso, "DialogoDetalhe")
-        self.aviso.setWordWrap(True)
+        self.aviso.setText(aviso)
         form.addWidget(self.aviso)
         form.addSpacing(2 * tema.ESPACO)
 
-        # Campos que as caixinhas não editam ficam juntos, num bloco que some.
-        self._bloco_dados = QWidget()
         dados = QVBoxLayout(self._bloco_dados)
         dados.setContentsMargins(0, 0, 0, 0)
         dados.setSpacing(0)
         dados.addWidget(_rotulo("Tipo", "CampoRotulo"))
         dados.addSpacing(4)
-        self.tipo = Segmentado(self._opcoes_de_tipo())
         dados.addWidget(self.tipo, 0, Qt.AlignmentFlag.AlignLeft)
         dados.addSpacing(tema.ESPACO + 4)
-        self._bloco_ticker = QWidget()  # só ações e FIIs
         ticker = QVBoxLayout(self._bloco_ticker)
         ticker.setContentsMargins(0, 0, 0, 0)
         ticker.setSpacing(0)
         ticker.addWidget(_rotulo("Ticker", "CampoRotulo"))
         ticker.addSpacing(4)
-        self.ticker = QLineEdit()
-        self.ticker.setPlaceholderText("Ex.: PETR4 ou HGLG11")
-        self.ticker.setMaxLength(8)
         ticker.addWidget(self.ticker)
-        self.erro_ticker = _rotulo_erro()
         ticker.addWidget(self.erro_ticker)
         dados.addWidget(self._bloco_ticker)
         dados.addWidget(_rotulo("Nome", "CampoRotulo"))
         dados.addSpacing(4)
-        self.nome = QLineEdit()
         dados.addWidget(self.nome)
-        self.erro_nome = _rotulo_erro()
         dados.addWidget(self.erro_nome)
         dados.addWidget(_rotulo("Instituição (opcional)", "CampoRotulo"))
         dados.addSpacing(4)
-        self.instituicao = QLineEdit()
-        self.instituicao.setPlaceholderText("Ex.: Inter, Nubank, Tesouro Direto")
         dados.addWidget(self.instituicao)
         dados.addSpacing(tema.ESPACO + 6)
         form.addWidget(self._bloco_dados)
 
-        self._bloco_taxa = QWidget()  # só renda fixa e Tesouro
         taxa = QVBoxLayout(self._bloco_taxa)
         taxa.setContentsMargins(0, 0, 0, 0)
         taxa.setSpacing(0)
         taxa.addWidget(_rotulo("Indexador", "CampoRotulo"))
         taxa.addSpacing(4)
-        self.indexador = CampoLista()
         taxa.addWidget(self.indexador)
         taxa.addSpacing(tema.ESPACO + 6)
 
-        self.rotulo_taxa = _rotulo("", "CampoRotulo")
         taxa.addWidget(self.rotulo_taxa)
         taxa.addSpacing(4)
-        self.taxa = QLineEdit()
-        self.taxa.setObjectName("CampoValor")
         taxa.addWidget(self.taxa)
-        self.erro_taxa = _rotulo_erro()
         taxa.addWidget(self.erro_taxa)
-        self.previa = _rotulo("", "CampoInfo")
         taxa.addWidget(self.previa)
         taxa.addSpacing(tema.ESPACO + 4)
         form.addWidget(self._bloco_taxa)
 
-        self._bloco_vencimento = QWidget()
         venc = QVBoxLayout(self._bloco_vencimento)
         venc.setContentsMargins(0, 0, 0, 0)
         venc.setSpacing(6)
-        self.tem_vencimento = Marcador("Tem data de vencimento")
         venc.addWidget(self.tem_vencimento)
-        self.vencimento = CampoData()
         venc.addWidget(self.vencimento)
-        self.erro_vencimento = _rotulo_erro()
         venc.addWidget(self.erro_vencimento)
         form.addWidget(self._bloco_vencimento)
         form.addStretch(1)
@@ -220,13 +240,6 @@ class DialogoAtivo(QDialog):
         botoes.setContentsMargins(m, tema.ESPACO, m, m)
         botoes.setSpacing(tema.ESPACO + 4)
         botoes.addStretch(1)
-        self.botao_cancelar = BotaoSecundario("Cancelar")
-        self.botao_cancelar.setAutoDefault(False)
-        self.botao_cancelar.setToolTip("Cancelar (Esc)")
-        self.botao_salvar = BotaoPrimario("Criar investimento" if self.ativo_id is None else "Salvar alterações")
-        self.botao_salvar.setAutoDefault(True)
-        self.botao_salvar.setDefault(True)
-        self.botao_salvar.setToolTip("Salvar (Enter)")
         botoes.addWidget(self.botao_cancelar)
         botoes.addWidget(self.botao_salvar)
         raiz.addWidget(self._barra)
@@ -440,6 +453,10 @@ class DialogoAtivo(QDialog):
         if not self._ajustado:  # só depois do estilo aplicado os tamanhos dos campos são os de verdade
             self._ajustado = True
             tela = (self.screen() or QApplication.primaryScreen()).availableGeometry()
+            if self.visual:
+                self.visual.abrir()
+                super().showEvent(evento)
+                return
             self._corpo.layout().activate()
             natural = self._corpo.sizeHint().height() + self._barra.sizeHint().height() + 4
             self.setMinimumHeight(0)

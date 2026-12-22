@@ -307,6 +307,7 @@ class CategoriasCiclos(_CartaoAnimado):
         self.valores = {}
         self.anteriores = {}
         self.cores = {}
+        self.detalhe = "Saídas mensais"
         self.simulando = False
 
     def _interpolar(self):
@@ -328,7 +329,7 @@ class CategoriasCiclos(_CartaoAnimado):
         self.update()
 
     def paintEvent(self, evento):
-        p = _cartao(self, "Por categoria", "tag", "Após a simulação" if self.simulando else "Saídas mensais")
+        p = _cartao(self, "Por categoria", "tag", "Após a simulação" if self.simulando else self.detalhe)
         valores = self._interpolar()
         total = sum(valores.values())
         y = (self.height() + 44) / 2

@@ -709,6 +709,21 @@ def _mes_por_extenso(d: date) -> str:
     return f"{MESES[d.month - 1]} de {d.year}"
 
 
+def vestir_cartao(cartao: Cartao, icone: str, grandark: bool) -> None:
+    """Margens e ícone do cabeçalho do tema em uso. O cabeçalho só pode ter os textos (e o ícone posto aqui)."""
+    p, cabecalho = tema.PADDING_CARTAO, cartao.layout().itemAt(0).layout()
+    cartao.layout().setContentsMargins(*((26, 18, 26, 14) if grandark else (p, p, p, p)))
+    cartao.layout().setSpacing(7 if grandark else 2 * tema.ESPACO)
+    if grandark:
+        simbolo = QLabel()
+        simbolo.setPixmap(logos.pixmap_de_contorno(logos.interface(icone), LILAS, 22))
+        cabecalho.insertWidget(0, simbolo)
+    elif cabecalho.count() > 1:
+        simbolo = cabecalho.takeAt(0).widget()
+        simbolo.hide()
+        simbolo.deleteLater()
+
+
 def textos_da_meta(m: Meta, plano: Plano | None, ritmo: int | None, hoje: date) -> tuple[str, str, list[tuple[str, str]]]:
     """Grandark: (rótulo, valor em destaque, [(linha, cor)]) da meta escolhida."""
     guardado = f"Guardado {formatar_brl(m.guardado)} de {formatar_brl(m.valor_alvo_centavos)}"
@@ -1081,7 +1096,7 @@ class AbaMetas(QScrollArea):
         self._lateral.setVisible(ativo)
         self._resumo.setVisible(not ativo)
         for cartao, icone in ((self._cartao_lista, "target"), (self._cartao_reserva, "pig-money"), (self.simulador, "shopping-bag")):
-            self._vestir(cartao, icone)
+            vestir_cartao(cartao, icone, ativo)
         if ativo:
             self._lado.addWidget(self._cartao_reserva)
             self._lado.addWidget(self.simulador)
@@ -1100,20 +1115,6 @@ class AbaMetas(QScrollArea):
             botao.setFocusPolicy(foco)
         self.simulador.dispor_campos(ativo)
         self._dispor(self.viewport().width())
-
-    def _vestir(self, cartao: Cartao, icone: str) -> None:
-        """Margens e ícone do cabeçalho do tema em uso."""
-        p, cabecalho = tema.PADDING_CARTAO, cartao.layout().itemAt(0).layout()
-        cartao.layout().setContentsMargins(*((26, 18, 26, 14) if self._grandark else (p, p, p, p)))
-        cartao.layout().setSpacing(7 if self._grandark else 2 * tema.ESPACO)
-        if self._grandark:
-            simbolo = QLabel()
-            simbolo.setPixmap(logos.pixmap_de_contorno(logos.interface(icone), LILAS, 22))
-            cabecalho.insertWidget(0, simbolo)
-        elif cabecalho.count() > 1:
-            simbolo = cabecalho.takeAt(0).widget()
-            simbolo.hide()
-            simbolo.deleteLater()
 
     def _dispor(self, largura: int) -> None:
         m, estreita = 3 * tema.ESPACO, largura < LARGURA_LADO_A_LADO
